@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppDataStore,
   AppSettings,
+  AttendanceCaptureMethod,
   AttendanceRecord,
   AttendanceRosterEntry,
   AttendanceStatus,
@@ -1415,7 +1416,13 @@ export function useAppStore() {
   );
 
   const checkInStaffAttendance = useCallback(
-    (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date = new Date()) => {
+    (
+      staffId: number,
+      isoDate: string,
+      photoDataUrl: string,
+      capturedAt: Date = new Date(),
+      method: AttendanceCaptureMethod = 'Manual Snap'
+    ) => {
       const key = String(staffId);
       const checkInTime = formatISTTimeOnly(capturedAt);
       const checkInTimestamp = capturedAt.toISOString();
@@ -1432,6 +1439,7 @@ export function useAppStore() {
           checkInTime,
           checkInPhoto: photoDataUrl,
           checkInTimestamp,
+          checkInMethod: method,
           totalDuration: dur ? dur.label : existing?.totalDuration,
           updatedAt: Date.now(),
         };
@@ -1452,7 +1460,13 @@ export function useAppStore() {
   );
 
   const checkOutStaffAttendance = useCallback(
-    (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date = new Date()) => {
+    (
+      staffId: number,
+      isoDate: string,
+      photoDataUrl: string,
+      capturedAt: Date = new Date(),
+      method: AttendanceCaptureMethod = 'Manual Snap'
+    ) => {
       const key = String(staffId);
       const checkOutTime = formatISTTimeOnly(capturedAt);
       const checkOutTimestamp = capturedAt.toISOString();
@@ -1467,6 +1481,7 @@ export function useAppStore() {
           checkOutTime,
           checkOutPhoto: photoDataUrl,
           checkOutTimestamp,
+          checkOutMethod: method,
           totalDuration: existing?.checkInTimestamp ? dur.label : '—',
           updatedAt: Date.now(),
         };

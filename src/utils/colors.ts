@@ -1,43 +1,43 @@
-// 36 distinct high-contrast accessible colors + Golden-Angle HSL fallback
+// 36 distinct vibrant jewel/neon colors + Golden-Angle HSL fallback
 // Ensures NO two employees (active or old) share the same color label.
 
 export const CURATED_EMPLOYEE_COLORS: readonly string[] = [
-  '#059669', // Emerald
-  '#2563EB', // Royal Blue
-  '#D97706', // Amber Gold
-  '#7C3AED', // Violet
-  '#E11D48', // Rose
-  '#0891B2', // Cyan
-  '#EA580C', // Orange
-  '#4F46E5', // Indigo
-  '#0D9488', // Teal
-  '#DB2777', // Pink
-  '#65A30D', // Lime
-  '#9333EA', // Purple
-  '#0284C7', // Sky Blue
-  '#DC2626', // Crimson
-  '#B45309', // Ochre
-  '#4338CA', // Deep Indigo
-  '#15803D', // Forest Green
-  '#BE185D', // Magenta
-  '#0F766E', // Deep Teal
-  '#C2410C', // Burnt Orange
-  '#6D28D9', // Deep Purple
-  '#1D4ED8', // Cobalt
-  '#A16207', // Bronze
-  '#047857', // Pine
-  '#9F1239', // Burgundy
-  '#0369A1', // Ocean
-  '#7E22CE', // Plum
-  '#B91C1C', // Brick Red
-  '#3F6212', // Olive
-  '#1E40AF', // Navy
-  '#86198F', // Fuchsia
-  '#115E59', // Dark Cyan
-  '#9A3412', // Terracotta
-  '#3730A3', // Midnight
-  '#166534', // Hunter Green
-  '#831843', // Berry
+  '#34D399', // Neon Emerald
+  '#38BDF8', // Electric Sky
+  '#FBBF24', // Neon Gold
+  '#C084FC', // Neon Violet
+  '#FB7185', // Neon Rose
+  '#22D3EE', // Electric Cyan
+  '#FB923C', // Neon Amber Orange
+  '#818CF8', // Luminous Indigo
+  '#2DD4BF', // Neon Teal
+  '#F472B6', // Neon Pink
+  '#A3E635', // Neon Lime
+  '#E879F9', // Electric Fuchsia
+  '#60A5FA', // Cobalt Neon
+  '#F87171', // Coral Neon
+  '#FCD34D', // Sun Gold
+  '#A78BFA', // Soft Lavender
+  '#4ADE80', // Mint Neon
+  '#F9A8D4', // Magenta Glow
+  '#5EEAD4', // Aqua Mint
+  '#FDBA74', // Peach Glow
+  '#C4B5FD', // Iris Glow
+  '#93C5FD', // Ice Blue
+  '#FDE047', // Canary Neon
+  '#6EE7B7', // Seafoam
+  '#FDA4AF', // Blossom
+  '#7DD3FC', // Glacier
+  '#D8B4FE', // Orchid
+  '#FCA5A5', // Flamingo
+  '#BEF264', // Chartreuse
+  '#A5B4FC', // Periwinkle
+  '#F0ABFC', // Violet Pink
+  '#67E8F9', // Cyan Ice
+  '#FDE68A', // Champagne Gold
+  '#86EFAC', // Spring Mint
+  '#FED7AA', // Apricot
+  '#E9D5FF', // Lilac
 ];
 
 function hslToHex(h: number, s: number, l: number): string {
@@ -63,24 +63,43 @@ export function assignUniqueEmployeeColor(usedColors: Iterable<string>): string 
     }
   }
 
-  // Golden-angle fallback for 36+ employees
+  // Golden-angle fallback for 36+ employees (luminous lightness for dark glass)
   let idx = usedSet.size + 1;
   while (idx < 10000) {
     const hue = (idx * 137.508) % 360;
-    const candidate = hslToHex(hue, 72, 42);
+    const candidate = hslToHex(hue, 82, 68);
     if (!usedSet.has(candidate.toLowerCase())) {
       return candidate;
     }
     idx++;
   }
-  return '#334155';
+  return '#7EF9FF';
 }
 
-export function hexToSoftBg(hex: string, alpha = 0.12): string {
+export function hexToSoftBg(hex: string, alpha = 0.16): string {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return `rgba(37, 99, 235, ${alpha})`;
+  if (clean.length !== 6) return `rgba(0, 245, 255, ${alpha})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Ensures any legacy dark hex color stored in Sheets/localStorage renders cleanly
+ * with vibrant neon luminance on the dark obsidian glassmorphism surface.
+ */
+export function ensureNeonReadableHex(hex: string): string {
+  const clean = (hex || '').replace('#', '');
+  if (clean.length !== 6) return '#7EF9FF';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  // Relative luminance check
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum >= 0.52) return `#${clean}`;
+  // Lift towards bright pastel/neon tint preserving hue
+  const lift = (c: number) => Math.min(255, Math.round(c + (255 - c) * 0.48));
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(lift(r))}${toHex(lift(g))}${toHex(lift(b))}`.toUpperCase();
 }

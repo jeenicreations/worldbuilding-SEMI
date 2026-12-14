@@ -193,13 +193,15 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
     const hasIn = Boolean(rec?.checkInPhoto);
     const hasOut = Boolean(rec?.checkOutPhoto);
     const isPresent = Boolean((hasIn || hasOut) && rec?.status === 'Present');
+    const inTag = rec?.checkInMethod ? ` (${rec.checkInMethod})` : '';
+    const outTag = rec?.checkOutMethod ? ` (${rec.checkOutMethod})` : '';
     const cameraStatus =
       hasIn && hasOut
-        ? 'Check-In & Check-Out Photos Verified'
+        ? `Check-In${inTag} & Check-Out${outTag}`
         : hasIn
-        ? 'Check-In Photo Verified'
+        ? `Check-In Verified${inTag}`
         : hasOut
-        ? 'Check-Out Photo Verified'
+        ? `Check-Out Verified${outTag}`
         : 'Absent (No Camera Photo)';
 
     return [

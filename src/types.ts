@@ -1,13 +1,16 @@
 export type AttendanceStatus = 'Present' | 'Absent';
+export type AttendanceCaptureMethod = 'Manual Snap' | 'Auto Face Kiosk';
 
 export interface AttendanceRecord {
   status: AttendanceStatus;
   checkInTime?: string; // e.g., '09:32 AM'
   checkInPhoto?: string; // Base64 JPEG (0.65 quality, max 320px)
   checkInTimestamp?: string; // ISO timestamp for accurate duration math
+  checkInMethod?: AttendanceCaptureMethod;
   checkOutTime?: string; // e.g., '06:15 PM'
   checkOutPhoto?: string; // Base64 JPEG (0.65 quality, max 320px)
   checkOutTimestamp?: string; // ISO timestamp
+  checkOutMethod?: AttendanceCaptureMethod;
   totalDuration?: string; // e.g., '8h 43m'
   updatedAt?: number; // Epoch ms for record-level cloud merge
 }
@@ -40,6 +43,8 @@ export interface StaffProfile {
   phone: string;
   mobileDeviceBrand: string;
   mobileDeviceModel: string;
+  caste: string;
+  subCaste: string;
   aadhaar: string; // 12 digits
   aadhaarFrontPhoto: string; // Compressed JPEG Base64
   aadhaarBackPhoto: string; // Compressed JPEG Base64

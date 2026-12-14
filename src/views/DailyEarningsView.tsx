@@ -72,16 +72,14 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
   const [staffIdInput, setStaffIdInput] = useState('');
   const [addError, setAddError] = useState('');
 
-  // Link ID modal state
   const [linkingEmp, setLinkingEmp] = useState<EarningsEmployee | null>(null);
   const [linkStaffIdInput, setLinkStaffIdInput] = useState('');
   const [linkError, setLinkError] = useState('');
 
   const monthMeta = getMonthMetaFromIso(selectedDate);
   const dayInfo = getDayInfo2026(selectedDate);
-  const selectedMonthKey = monthMeta.key; // 'YYYY-MM'
+  const selectedMonthKey = monthMeta.key;
 
-  // Dates that have logged daily earnings > 0
   const loggedDates = useMemo(() => {
     const set = new Set<string>();
     for (const empMap of Object.values(dailyEarnings)) {
@@ -92,7 +90,6 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
     return set;
   }, [dailyEarnings]);
 
-  // Visible roster under month-locked logic
   const visibleRoster = useMemo(() => {
     const q = search.trim().toLowerCase();
     return earningsRoster
@@ -109,7 +106,6 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
       });
   }, [earningsRoster, selectedMonthKey, search]);
 
-  // Dashboard Summary Metrics (2026 Grand Totals stay intact even for resigned employees!)
   const summary = useMemo(() => {
     let grandEarnings2026 = 0;
     let grandIncentives2026 = 0;
@@ -148,7 +144,6 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
     };
   }, [earningsRoster, dailyEarnings, dailyIncentives, salaryPayouts, selectedMonthKey, selectedDate]);
 
-  // Smart photo auto-link preview in Add Employee modal
   const parsedAddStaffId = staffIdInput.trim() ? Number(staffIdInput.trim()) : null;
   const matchedAddStaff =
     parsedAddStaffId !== null && Number.isInteger(parsedAddStaffId) && parsedAddStaffId > 0
@@ -223,68 +218,68 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top 5 Dashboard Summary Cards */}
+      {/* Top 5 Colorful Glassmorphism Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <div className="glass-accent-gold rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-200/90">
             Grand Total Earned (2026)
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
+          <div className="font-display text-xl sm:text-2xl font-extrabold neon-gold tabular-nums mt-1">
             {formatINR(summary.grandCombinedEarned)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+          <div className="text-[11px] text-slate-300 mt-1 tabular-nums">
             Earnings {formatINR(summary.grandEarnings2026)} + Inc {formatINR(summary.grandIncentives2026)}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <div className="glass-accent-cyan rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-200/90">
             {monthMeta.shortName} 2026 Total
           </div>
-          <div className="text-2xl font-extrabold text-blue-700 tabular-nums mt-1">
+          <div className="font-display text-xl sm:text-2xl font-extrabold neon-cyan tabular-nums mt-1">
             {formatINR(summary.monthTotal)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-slate-300 mt-1">
             {monthMeta.fullName} ({monthMeta.daysCount} Days)
           </div>
         </div>
 
-        <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+        <div className="glass-accent-emerald rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-200/90">
             Selected Date Total
           </div>
-          <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-1">
+          <div className="font-display text-xl sm:text-2xl font-extrabold neon-emerald tabular-nums mt-1">
             {formatINR(summary.dateTotal)}
           </div>
-          <div className="text-[11px] text-slate-600 mt-1 truncate">
+          <div className="text-[11px] text-slate-300 mt-1 truncate">
             {dayInfo.fullWeekday}, {dayInfo.readableDate}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <div className="glass-accent-magenta rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-rose-200/90">
             Salary Paid vs. Balance Due
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-lg font-extrabold text-rose-600 tabular-nums">
+          <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+            <span className="font-display text-base sm:text-lg font-extrabold neon-magenta tabular-nums">
               {formatINR(summary.totalSalaryPaid)}
             </span>
             <span className="text-xs text-slate-400">/</span>
-            <span className="text-lg font-extrabold text-slate-900 tabular-nums">
+            <span className="font-display text-base sm:text-lg font-extrabold neon-emerald tabular-nums">
               {formatINR(summary.remainingBalanceDue)}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Paid Out • Remaining Due</div>
+          <div className="text-[11px] text-slate-300 mt-1">Paid Out • Remaining Due</div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+        <div className="glass-accent-violet rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-violet-200/90 flex items-center gap-1.5">
             <Users className="h-3.5 w-3.5" /> Active Employees
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
+          <div className="font-display text-xl sm:text-2xl font-extrabold neon-violet tabular-nums mt-1">
             {summary.activeCount}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-slate-300 mt-1">
             {oldEmployeesCount} Old / Resigned Archived
           </div>
         </div>
@@ -295,7 +290,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
         selectedDate={selectedDate}
         onSelectDate={onSelectDate}
         loggedDates={loggedDates}
-        dotColorClass="bg-emerald-500"
+        dotColorClass="bg-emerald-400"
         accentLabel="Earnings Logged"
         onDownloadPdf={onDownloadPdf}
       />
@@ -303,13 +298,13 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
       {/* Toolbar: Search + Add Employee */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-cyan-300/75 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter employees by name, nickname, ID #..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+            className="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
           />
         </div>
 
@@ -319,7 +314,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
             setAddError('');
             setAddModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-white text-sm font-bold border border-emerald-300/50 shadow-[0_0_20px_-4px_rgba(0,255,157,0.6)] hover:brightness-110 cursor-pointer shrink-0"
         >
           <Plus className="h-4 w-4" />
           Add Employee to Daily Earnings
@@ -327,10 +322,10 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
       </div>
 
       {/* Side-by-Side Daily Earnings Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="glass-card rounded-2xl overflow-hidden">
         {visibleRoster.length === 0 ? (
           <div className="p-12 text-center">
-            <p className="text-slate-700 font-semibold">
+            <p className="text-slate-200 font-semibold">
               No employees in Daily Earnings for {monthMeta.fullName} 2026.
             </p>
             <p className="text-sm text-slate-400 mt-1">
@@ -338,9 +333,9 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-white/10">
             {/* Desktop Column Header */}
-            <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-5 py-3 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-5 py-3 bg-white/6 border-b border-white/15 text-[11px] font-bold uppercase tracking-wider text-cyan-200/85">
               <div className="col-span-4">Employee (Photo • ID • Label • Phone)</div>
               <div className="col-span-2">{dayInfo.readableDate} Earning (₹)</div>
               <div className="col-span-2 text-right">{monthMeta.shortName} 2026 Earned</div>
@@ -376,7 +371,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
               return (
                 <div
                   key={emp.id}
-                  className="px-4 sm:px-5 py-4 hover:bg-slate-50/70 transition-colors"
+                  className="px-4 sm:px-5 py-4 hover:bg-white/5 transition-colors"
                 >
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
                     {/* Left: Face Photo + ID # + Unique Color Pill + Phone */}
@@ -391,7 +386,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                         onOpenStaffProfile={onOpenStaffProfile}
                         extraTag={
                           emp.status === 'resigned' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-200 border border-teal-400/40">
                               Resigned
                             </span>
                           ) : undefined
@@ -401,12 +396,12 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
 
                     {/* 1. Selected Date Earning Input (Zero-Click Auto-Save) */}
                     <div className="lg:col-span-2">
-                      <label className="lg:hidden block text-[11px] font-semibold text-slate-500 mb-1">
+                      <label className="lg:hidden block text-[11px] font-semibold text-slate-300 mb-1">
                         {dayInfo.readableDate} Earning (₹)
                       </label>
                       <div className="flex items-center gap-1.5">
                         <div className="relative flex-1">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300 text-sm font-bold">
                             ₹
                           </span>
                           <input
@@ -420,7 +415,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                               onSetDailyEarning(emp.id, selectedDate, raw === '' ? 0 : Number(raw));
                             }}
                             placeholder="0"
-                            className="w-full pl-7 pr-2.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                            className="glass-input w-full pl-7 pr-2.5 py-2 rounded-xl text-sm font-bold text-white tabular-nums"
                           />
                         </div>
                         {dateEarning > 0 && (
@@ -428,7 +423,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                             type="button"
                             onClick={() => onDeleteDailyEarning(emp.id, selectedDate)}
                             title="Delete this date's earning (Password Protected)"
-                            className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer shrink-0"
+                            className="p-2 rounded-xl text-rose-300 bg-rose-500/15 border border-rose-400/35 hover:bg-rose-500/28 cursor-pointer shrink-0"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -438,15 +433,15 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
 
                     {/* 2. Selected Month Earned */}
                     <div className="lg:col-span-2 lg:text-right flex lg:block items-center justify-between">
-                      <span className="lg:hidden text-xs font-semibold text-slate-500">
+                      <span className="lg:hidden text-xs font-semibold text-slate-400">
                         {monthMeta.shortName} 2026 Earned
                       </span>
                       <div>
-                        <div className="text-sm font-bold text-slate-900 tabular-nums">
+                        <div className="text-sm font-bold neon-cyan tabular-nums">
                           {formatINR(monthEarnings + monthIncentives)}
                         </div>
                         {monthIncentives > 0 && (
-                          <div className="text-[11px] text-blue-600 tabular-nums">
+                          <div className="text-[11px] text-sky-300 tabular-nums">
                             incl. {formatINR(monthIncentives)} inc
                           </div>
                         )}
@@ -455,14 +450,14 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
 
                     {/* 3. 2026 Earnings + Incentives Total */}
                     <div className="lg:col-span-2 lg:text-right flex lg:block items-center justify-between">
-                      <span className="lg:hidden text-xs font-semibold text-slate-500">
+                      <span className="lg:hidden text-xs font-semibold text-slate-400">
                         2026 Total (Earn + Inc)
                       </span>
                       <div>
-                        <div className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                        <div className="text-sm font-extrabold neon-emerald tabular-nums">
                           {formatINR(combined2026)}
                         </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
+                        <div className="text-[11px] text-slate-400 tabular-nums">
                           {formatINR(totalEarnings2026)} + {formatINR(totalIncentives2026)}
                         </div>
                       </div>
@@ -471,12 +466,12 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                     {/* 4. Salary Taken & Remaining Balance + Quick + Take Salary */}
                     <div className="lg:col-span-2 lg:text-right flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-1.5">
                       <div className="text-left lg:text-right">
-                        <div className="text-xs text-rose-600 font-semibold tabular-nums">
+                        <div className="text-xs neon-magenta font-semibold tabular-nums">
                           Taken: {formatINR(salaryTaken)}
                         </div>
                         <div
                           className={`text-sm font-extrabold tabular-nums ${
-                            remainingBalance < 0 ? 'text-rose-700' : 'text-slate-900'
+                            remainingBalance < 0 ? 'neon-magenta' : 'neon-gold'
                           }`}
                         >
                           Due: {formatINR(remainingBalance)}
@@ -485,7 +480,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenTakeSalary(emp)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-100 border border-rose-400/45 hover:bg-rose-500/32 cursor-pointer"
                       >
                         <Wallet className="h-3 w-3" />
                         + Take Salary
@@ -494,12 +489,12 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                   </div>
 
                   {/* Subtle Row Action Bar */}
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => onOpenStatement(emp)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-cyan-200 bg-cyan-500/15 border border-cyan-400/30 hover:bg-cyan-500/25 cursor-pointer"
                       >
                         <CalendarDays className="h-3.5 w-3.5" />
                         View Date History
@@ -513,7 +508,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                             setLinkStaffIdInput('');
                             setLinkError('');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-violet-700 bg-violet-50 border border-violet-200 hover:bg-violet-100 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-violet-200 bg-violet-500/18 border border-violet-400/35 hover:bg-violet-500/28 cursor-pointer"
                         >
                           <Link2 className="h-3.5 w-3.5" />
                           Link Staff ID (Photo)
@@ -526,7 +521,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                             setLinkStaffIdInput(String(emp.staffId));
                             setLinkError('');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 bg-white/6 border border-white/12 hover:bg-white/12 cursor-pointer"
                         >
                           <Link2 className="h-3 w-3" />
                           ID #{emp.staffId} Linked
@@ -539,7 +534,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onResignEmployee(emp)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-700 hover:bg-teal-50 border border-transparent hover:border-teal-200 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-200 bg-teal-500/15 border border-teal-400/35 hover:bg-teal-500/25 cursor-pointer"
                         >
                           <UserMinus className="h-3.5 w-3.5" />
                           Resign
@@ -548,7 +543,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onDeleteEmployee(emp)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-200 bg-rose-500/18 border border-rose-400/40 hover:bg-rose-500/30 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Delete
@@ -562,18 +557,18 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
         )}
       </div>
 
-      {/* Add Employee Modal (3 Fields: Full Name, Nickname, Optional Staff ID Number) */}
+      {/* Add Employee Modal */}
       {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-base">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#03050c]/75 backdrop-blur-md p-4">
+          <div className="glass-panel-dark rounded-3xl w-full max-w-md overflow-hidden border border-emerald-400/35">
+            <div className="px-5 py-4 bg-emerald-500/15 border-b border-white/15 flex items-center justify-between">
+              <h3 className="font-display font-bold neon-emerald text-sm sm:text-base">
                 Add Employee to Daily Earnings
               </h3>
               <button
                 type="button"
                 onClick={() => setAddModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -581,13 +576,13 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
 
             <form onSubmit={handleAddSubmit} className="p-5 space-y-4">
               {addError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-semibold text-rose-200">
                   {addError}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
                   1. Employee Full Name *
                 </label>
                 <input
@@ -596,12 +591,12 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g., Anjali Sharma"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
                   2. Nickname *
                 </label>
                 <input
@@ -610,12 +605,12 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
                   placeholder="e.g., Anju"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
                   3. Staff ID Number (Optional)
                 </label>
                 <input
@@ -624,19 +619,18 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                   value={staffIdInput}
                   onChange={(e) => handleStaffIdChange(e.target.value)}
                   placeholder="Enter ID (e.g., 1) to auto-link Face Photo, or leave blank"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm tabular-nums"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Leave blank to add without a photo (uses crisp color avatar). You can link an ID later.
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Leave blank to add without a photo (uses crisp neon color avatar). Link an ID anytime later.
                 </p>
               </div>
 
-              {/* Smart Photo Auto-Link Live Preview */}
               {staffIdInput.trim() && (
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                <div className="p-3 rounded-xl glass-subcard">
                   {matchedAddStaff ? (
                     <div className="space-y-2">
-                      <div className="text-[11px] font-bold text-emerald-700 uppercase">
+                      <div className="text-[11px] font-bold neon-emerald uppercase">
                         ✓ HR Record Found — Photo Auto-Linked
                       </div>
                       <EmployeeBadge
@@ -649,7 +643,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                       />
                     </div>
                   ) : (
-                    <div className="text-xs font-semibold text-amber-700">
+                    <div className="text-xs font-semibold text-amber-300">
                       No staff member found with ID #{staffIdInput.trim()} in Staff Personal Details.
                     </div>
                   )}
@@ -660,13 +654,13 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-200 bg-white/10 border border-white/15 hover:bg-white/18 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-emerald-500 to-cyan-500 border border-emerald-300/50 shadow-[0_0_18px_-4px_rgba(0,255,157,0.6)] hover:brightness-110 cursor-pointer"
                 >
                   Add to Daily Earnings
                 </button>
@@ -676,30 +670,30 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
         </div>
       )}
 
-      {/* Link / Update Staff ID Later Modal */}
+      {/* Link / Update Staff ID Modal */}
       {linkingEmp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-base">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#03050c]/75 backdrop-blur-md p-4">
+          <div className="glass-panel-dark rounded-3xl w-full max-w-md overflow-hidden border border-violet-400/35">
+            <div className="px-5 py-4 bg-violet-500/15 border-b border-white/15 flex items-center justify-between">
+              <h3 className="font-display font-bold neon-violet text-sm sm:text-base truncate">
                 Link Staff ID — {formatEmployeeDisplayName(linkingEmp.fullName, linkingEmp.nickname)}
               </h3>
               <button
                 type="button"
                 onClick={() => setLinkingEmp(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleLinkSubmit} className="p-5 space-y-4">
               {linkError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-semibold text-rose-200">
                   {linkError}
                 </div>
               )}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Staff ID Number (leave blank to unlink)
                 </label>
                 <input
@@ -708,20 +702,20 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                   value={linkStaffIdInput}
                   onChange={(e) => setLinkStaffIdInput(e.target.value.replace(/\D/g, ''))}
                   placeholder="e.g. 1"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
                 />
               </div>
 
               {staffProfiles.length > 0 && (
-                <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                <div className="max-h-40 overflow-y-auto glass-subcard rounded-xl divide-y divide-white/10">
                   {staffProfiles.map((sp) => (
                     <button
                       key={sp.id}
                       type="button"
                       onClick={() => setLinkStaffIdInput(String(sp.id))}
-                      className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-xs hover:bg-white/10 flex items-center justify-between cursor-pointer"
                     >
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-slate-100">
                         ID #{sp.id} — {formatEmployeeDisplayName(sp.fullName, sp.nickname)}
                       </span>
                       <span className="text-slate-400">{sp.phone}</span>
@@ -734,13 +728,13 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setLinkingEmp(null)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-200 bg-white/10 border border-white/15 hover:bg-white/18 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-cyan-500 border border-violet-300/50 cursor-pointer"
                 >
                   Save Link
                 </button>

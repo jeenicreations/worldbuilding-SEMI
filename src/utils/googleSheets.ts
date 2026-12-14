@@ -153,6 +153,13 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
       const monthKey = isoDate.slice(0, 7);
       const monthMeta = MONTHS_2026.find((m) => m.key === monthKey);
       const hasPhoto = Boolean(rec.checkInPhoto || rec.checkOutPhoto);
+      const methodParts = [
+        rec.checkInPhoto ? `In: ${rec.checkInMethod || 'Manual Snap'}` : null,
+        rec.checkOutPhoto ? `Out: ${rec.checkOutMethod || 'Manual Snap'}` : null,
+      ].filter(Boolean);
+      const verificationSummary = hasPhoto
+        ? `Live Camera Verified (${methodParts.join(' • ')})`
+        : 'Auto Absent';
       attendance2026.push([
         `ID #${entry.staffId}`,
         staff ? formatEmployeeDisplayName(staff.fullName, staff.nickname) : `Staff #${entry.staffId}`,
@@ -164,7 +171,7 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
         rec.checkInTime || '-',
         rec.checkOutTime || '-',
         rec.totalDuration || '-',
-        hasPhoto ? 'Live Camera Verified' : 'Auto Absent',
+        verificationSummary,
         nowIst,
       ]);
     }
@@ -212,6 +219,8 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
       formatEmployeeDisplayName(s.fullName, s.nickname),
       s.phone,
       `${s.mobileDeviceBrand} ${s.mobileDeviceModel}`.trim(),
+      s.caste || '-',
+      s.subCaste || '-',
       s.aadhaar || '-',
       s.aadhaarFrontPhoto ? 'Uploaded ✓' : 'Missing',
       s.aadhaarBackPhoto ? 'Uploaded ✓' : 'Missing',

@@ -199,6 +199,23 @@ export function playAlertTone(): void {
 }
 
 /**
+ * Optional voice announcement for Auto Face-Scan Kiosk confirmations
+ */
+export function speakAttendanceConfirmation(text: string): void {
+  if (!isSoundEnabled() || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.02;
+    utter.pitch = 1.05;
+    utter.volume = 0.85;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore speech errors
+  }
+}
+
+/**
  * Attaches a single delegated listener that unlocks AudioContext on first gesture
  * and plays the crisp soft tap on every interactive button/control unless opted out.
  */

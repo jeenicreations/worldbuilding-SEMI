@@ -1,6 +1,6 @@
 import React from 'react';
 import { StaffProfile } from '../types';
-import { hexToSoftBg } from '../utils/colors';
+import { ensureNeonReadableHex, hexToSoftBg } from '../utils/colors';
 import { formatEmployeeDisplayName, getInitials } from '../utils/format';
 
 interface EmployeeBadgeProps {
@@ -30,6 +30,7 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
   const facePhoto = staffProfile?.facePhoto || '';
   const displayName = formatEmployeeDisplayName(fullName, nickname);
   const avatarSize = size === 'sm' ? 'h-9 w-9 text-xs' : 'h-11 w-11 text-sm';
+  const brightHex = ensureNeonReadableHex(colorHex);
 
   const handleProfileClick = (e: React.MouseEvent) => {
     if (effectiveId !== null && onOpenStaffProfile) {
@@ -46,10 +47,13 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
           onClick={handleProfileClick}
           disabled={!effectiveId || !onOpenStaffProfile}
           title={effectiveId ? `Open HR Profile for ID #${effectiveId}` : displayName}
-          className={`relative shrink-0 rounded-full overflow-hidden border-2 bg-white transition-transform ${
+          className={`relative shrink-0 rounded-full overflow-hidden border-2 bg-slate-900 transition-transform ${
             effectiveId && onOpenStaffProfile ? 'hover:scale-105 cursor-pointer' : 'cursor-default'
           } ${avatarSize}`}
-          style={{ borderColor: colorHex }}
+          style={{
+            borderColor: brightHex,
+            boxShadow: `0 0 14px -3px ${hexToSoftBg(brightHex, 0.55)}`,
+          }}
         >
           <img
             src={facePhoto}
@@ -67,9 +71,10 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
             effectiveId && onOpenStaffProfile ? 'hover:scale-105 cursor-pointer' : 'cursor-default'
           } ${avatarSize}`}
           style={{
-            backgroundColor: hexToSoftBg(colorHex, 0.16),
-            borderColor: colorHex,
-            color: colorHex,
+            backgroundColor: hexToSoftBg(brightHex, 0.18),
+            borderColor: brightHex,
+            color: brightHex,
+            boxShadow: `0 0 14px -4px ${hexToSoftBg(brightHex, 0.5)}`,
           }}
         >
           {getInitials(fullName, nickname)}
@@ -83,8 +88,8 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
               type="button"
               onClick={handleProfileClick}
               disabled={!onOpenStaffProfile}
-              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-slate-900 text-white ${
-                onOpenStaffProfile ? 'hover:bg-slate-700 cursor-pointer' : ''
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-white/12 border border-white/25 neon-cyan font-display ${
+                onOpenStaffProfile ? 'hover:bg-white/20 cursor-pointer' : ''
               }`}
               title={`View Staff ID #${effectiveId} HR Profile`}
             >
@@ -92,17 +97,21 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
             </button>
           )}
           <span
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-semibold truncate max-w-[240px] sm:max-w-[300px] border"
+            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-semibold truncate max-w-[240px] sm:max-w-[300px] border backdrop-blur-md"
             style={{
-              backgroundColor: hexToSoftBg(colorHex, 0.12),
-              borderColor: hexToSoftBg(colorHex, 0.35),
-              color: colorHex,
+              backgroundColor: hexToSoftBg(brightHex, 0.16),
+              borderColor: hexToSoftBg(brightHex, 0.45),
+              color: brightHex,
+              textShadow: `0 0 10px ${hexToSoftBg(brightHex, 0.45)}`,
             }}
             title={displayName}
           >
             <span
               className="h-2 w-2 rounded-full mr-1.5 shrink-0"
-              style={{ backgroundColor: colorHex }}
+              style={{
+                backgroundColor: brightHex,
+                boxShadow: `0 0 8px ${brightHex}`,
+              }}
             />
             <span className="truncate">{displayName}</span>
           </span>
@@ -112,7 +121,7 @@ export const EmployeeBadge: React.FC<EmployeeBadgeProps> = ({
           <a
             href={`tel:${phone}`}
             onClick={(e) => e.stopPropagation()}
-            className="text-xs text-slate-500 hover:text-slate-800 font-medium tabular-nums w-fit"
+            className="text-xs text-slate-300 hover:text-cyan-200 font-medium tabular-nums w-fit"
           >
             📞 {phone}
           </a>

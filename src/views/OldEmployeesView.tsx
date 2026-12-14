@@ -148,13 +148,15 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-start gap-3">
-        <div className="h-10 w-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
+      <div className="glass-accent-teal rounded-2xl p-5 flex items-start gap-3">
+        <div className="h-10 w-10 rounded-xl bg-teal-500/25 border border-teal-300/50 text-teal-200 flex items-center justify-center shrink-0">
           <Archive className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Old Employees Archive (2026)</h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <h2 className="font-display text-lg sm:text-xl font-bold neon-emerald">
+            OLD EMPLOYEES ARCHIVE (2026)
+          </h2>
+          <p className="text-sm text-slate-300 mt-1">
             Month-locked archive: Resigned employees keep all historical totals intact in their
             resignation month and prior months, and automatically clear from active rosters starting the
             month after resignation.
@@ -163,17 +165,17 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
       </div>
 
       {/* Streamlined "+ Move Active Staff to Old Employees" Transfer Panel */}
-      <div className="bg-white border border-teal-200 rounded-2xl p-5 shadow-sm space-y-4">
+      <div className="glass-card rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="h-8 w-8 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center">
+            <span className="h-8 w-8 rounded-xl bg-teal-500/20 text-teal-200 border border-teal-400/40 flex items-center justify-center">
               <UserMinus className="h-4 w-4" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="font-display text-sm sm:text-base font-bold neon-cyan">
                 + Move Active Staff to Old Employees
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-300">
                 Enter or pick an active Staff ID (1, 2, 3…) to preview their 2026 totals and transfer them
                 instantly.
               </p>
@@ -181,12 +183,14 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
           </div>
 
           {activeUnlinkedEarnings.length > 0 && (
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+            <div className="flex items-center gap-1 glass-subcard p-1 rounded-xl text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setTransferMode('id')}
                 className={`px-3 py-1 rounded-lg cursor-pointer ${
-                  transferMode === 'id' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  transferMode === 'id'
+                    ? 'bg-teal-500/35 text-teal-100 border border-teal-300/50'
+                    : 'text-slate-300'
                 }`}
               >
                 By Staff ID
@@ -195,7 +199,9 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                 type="button"
                 onClick={() => setTransferMode('unlinked')}
                 className={`px-3 py-1 rounded-lg cursor-pointer ${
-                  transferMode === 'unlinked' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  transferMode === 'unlinked'
+                    ? 'bg-teal-500/35 text-teal-100 border border-teal-300/50'
+                    : 'text-slate-300'
                 }`}
               >
                 Unlinked Roster ({activeUnlinkedEarnings.length})
@@ -205,7 +211,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
         </div>
 
         {transferSuccess && (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+          <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-xs font-semibold neon-emerald">
             {transferSuccess}
           </div>
         )}
@@ -213,7 +219,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
         {transferMode === 'id' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Enter Active Staff ID Number
               </label>
               <input
@@ -225,12 +231,12 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                   setTransferSuccess('');
                 }}
                 placeholder="e.g., 1"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm tabular-nums"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Or Pick Active Staff
               </label>
               <select
@@ -239,7 +245,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                   setStaffIdInput(e.target.value);
                   setTransferSuccess('');
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
               >
                 <option value="">Select active staff member...</option>
                 {activeStaff.map((sp) => (
@@ -252,7 +258,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
           </div>
         ) : (
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
               Select Unlinked Active Employee
             </label>
             <select
@@ -261,7 +267,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                 setSelectedUnlinkedEmpId(e.target.value);
                 setTransferSuccess('');
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
             >
               <option value="">Choose employee...</option>
               {activeUnlinkedEarnings.map((emp) => (
@@ -275,7 +281,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
 
         {/* Instant Preview Card */}
         {previewTotals && (matchedActiveStaff || selectedUnlinkedEmpId) && (
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="p-4 rounded-2xl glass-accent-teal space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               {matchedActiveStaff ? (
                 <EmployeeBadge
@@ -304,7 +310,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                 type="button"
                 data-sound="custom"
                 onClick={handleConfirmTransfer}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-teal-500 to-emerald-500 text-white border border-teal-300/50 shadow-[0_0_16px_-4px_rgba(45,212,191,0.65)] hover:brightness-110 cursor-pointer shrink-0"
               >
                 <UserMinus className="h-3.5 w-3.5" />
                 Confirm Move to Old
@@ -312,31 +318,31 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
-              <div className="p-2 rounded-xl bg-white border border-slate-200">
+              <div className="p-2 rounded-xl glass-subcard">
                 <div className="text-[10px] font-semibold text-slate-400 uppercase">Earnings</div>
-                <div className="font-bold text-slate-900 tabular-nums">
+                <div className="font-bold text-white tabular-nums">
                   {formatINR(previewTotals.earn)}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-white border border-slate-200">
-                <div className="text-[10px] font-semibold text-blue-600 uppercase">Incentives</div>
-                <div className="font-bold text-blue-800 tabular-nums">
+              <div className="p-2 rounded-xl glass-subcard">
+                <div className="text-[10px] font-semibold text-cyan-300 uppercase">Incentives</div>
+                <div className="font-bold neon-cyan tabular-nums">
                   {formatINR(previewTotals.inc)}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-white border border-slate-200">
-                <div className="text-[10px] font-semibold text-emerald-600 uppercase">Balance Due</div>
-                <div className="font-bold text-emerald-800 tabular-nums">
+              <div className="p-2 rounded-xl glass-subcard">
+                <div className="text-[10px] font-semibold text-emerald-300 uppercase">Balance Due</div>
+                <div className="font-bold neon-emerald tabular-nums">
                   {formatINR(previewTotals.remaining)}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-white border border-slate-200">
-                <div className="text-[10px] font-semibold text-sky-600 uppercase">Videos</div>
-                <div className="font-bold text-sky-800 tabular-nums">{previewTotals.videos}</div>
+              <div className="p-2 rounded-xl glass-subcard">
+                <div className="text-[10px] font-semibold text-sky-300 uppercase">Videos</div>
+                <div className="font-bold neon-sky tabular-nums">{previewTotals.videos}</div>
               </div>
-              <div className="p-2 rounded-xl bg-white border border-slate-200">
-                <div className="text-[10px] font-semibold text-slate-500 uppercase">Present Days</div>
-                <div className="font-bold text-slate-900 tabular-nums">
+              <div className="p-2 rounded-xl glass-subcard">
+                <div className="text-[10px] font-semibold text-amber-300 uppercase">Present Days</div>
+                <div className="font-bold neon-gold tabular-nums">
                   {previewTotals.presentDays}
                 </div>
               </div>
@@ -345,7 +351,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
         )}
 
         {transferMode === 'id' && staffIdInput.trim() && !matchedActiveStaff && (
-          <div className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          <div className="text-xs font-semibold text-amber-200 bg-amber-500/18 border border-amber-400/45 rounded-xl px-3 py-2">
             No active staff member found with ID #{staffIdInput.trim()}.
           </div>
         )}
@@ -353,8 +359,8 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
 
       {/* Archived Cards */}
       {oldEmployees.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
-          <p className="text-slate-700 font-semibold">No resigned employees in the archive.</p>
+        <div className="glass-card rounded-2xl p-12 text-center">
+          <p className="text-slate-200 font-semibold">No resigned employees in the archive.</p>
           <p className="text-sm text-slate-400 mt-1">
             Use the &ldquo;+ Move Active Staff to Old Employees&rdquo; panel above or the
             &ldquo;Resign&rdquo; button on any employee when they leave.
@@ -388,10 +394,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                 : rec.finalTotals.videos2026 || 0;
 
             return (
-              <div
-                key={rec.archiveId}
-                className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4"
-              >
+              <div key={rec.archiveId} className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <EmployeeBadge
                     fullName={rec.fullName}
@@ -401,49 +404,49 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                     staffId={rec.staffId}
                     onOpenStaffProfile={onOpenStaffProfile}
                     extraTag={
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-teal-50 text-teal-700 border border-teal-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-teal-500/20 text-teal-200 border border-teal-400/40">
                         {rec.source}
                       </span>
                     }
                   />
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                <div className="p-3 rounded-xl glass-subcard text-xs flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-slate-500">Resigned Date:</span>{' '}
-                    <span className="font-bold text-slate-900">
+                    <span className="text-slate-400">Resigned Date:</span>{' '}
+                    <span className="font-bold text-white">
                       {formatReadableDate(rec.resignedDate)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Locked Through:</span>{' '}
-                    <span className="font-bold text-teal-700">{monthLabel} 2026</span>
+                    <span className="text-slate-400">Locked Through:</span>{' '}
+                    <span className="font-bold neon-emerald">{monthLabel} 2026</span>
                   </div>
                 </div>
 
                 {rec.source === 'earnings' && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">Earnings</div>
-                      <div className="text-sm font-bold text-slate-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-subcard">
+                      <div className="text-[10px] font-semibold text-slate-400 uppercase">Earnings</div>
+                      <div className="text-sm font-bold text-white tabular-nums">
                         {formatINR(liveEarnings)}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100">
-                      <div className="text-[10px] font-semibold text-blue-700 uppercase">Incentives</div>
-                      <div className="text-sm font-bold text-blue-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-accent-cyan">
+                      <div className="text-[10px] font-semibold text-cyan-200 uppercase">Incentives</div>
+                      <div className="text-sm font-bold neon-cyan tabular-nums">
                         {formatINR(liveIncentives)}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-100">
-                      <div className="text-[10px] font-semibold text-rose-700 uppercase">Taken</div>
-                      <div className="text-sm font-bold text-rose-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-accent-magenta">
+                      <div className="text-[10px] font-semibold text-rose-200 uppercase">Taken</div>
+                      <div className="text-sm font-bold neon-magenta tabular-nums">
                         {formatINR(liveTaken)}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                      <div className="text-[10px] font-semibold text-emerald-700 uppercase">Balance</div>
-                      <div className="text-sm font-extrabold text-emerald-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-accent-emerald">
+                      <div className="text-[10px] font-semibold text-emerald-200 uppercase">Balance</div>
+                      <div className="text-sm font-extrabold neon-emerald tabular-nums">
                         {formatINR(liveRemaining)}
                       </div>
                     </div>
@@ -451,25 +454,27 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                 )}
 
                 {rec.source === 'editors' && (
-                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-center">
-                    <div className="text-[10px] font-semibold text-sky-700 uppercase">
+                  <div className="p-3 rounded-xl glass-accent-sky text-center">
+                    <div className="text-[10px] font-semibold text-sky-200 uppercase">
                       2026 Total Videos Edited
                     </div>
-                    <div className="text-lg font-extrabold text-sky-900 tabular-nums">{liveVideos}</div>
+                    <div className="font-display text-lg font-extrabold neon-sky tabular-nums">
+                      {liveVideos}
+                    </div>
                   </div>
                 )}
 
                 {rec.source === 'attendance' && rec.finalTotals.attendanceCounts && (
                   <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
-                      <div className="text-[10px] font-semibold text-emerald-700 uppercase">Present</div>
-                      <div className="text-sm font-bold text-emerald-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-accent-emerald">
+                      <div className="text-[10px] font-semibold text-emerald-200 uppercase">Present</div>
+                      <div className="text-sm font-bold neon-emerald tabular-nums">
                         {rec.finalTotals.attendanceCounts.present}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-100">
-                      <div className="text-[10px] font-semibold text-rose-700 uppercase">Absent</div>
-                      <div className="text-sm font-bold text-rose-900 tabular-nums">
+                    <div className="p-2.5 rounded-xl glass-accent-magenta">
+                      <div className="text-[10px] font-semibold text-rose-200 uppercase">Absent</div>
+                      <div className="text-sm font-bold neon-magenta tabular-nums">
                         {rec.finalTotals.attendanceCounts.absent}
                       </div>
                     </div>
@@ -480,7 +485,7 @@ export const OldEmployeesView: React.FC<OldEmployeesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenStatementForArchive(rec)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 text-cyan-200 border border-cyan-400/35 hover:bg-cyan-500/25 cursor-pointer"
                   >
                     <CalendarDays className="h-3.5 w-3.5" />
                     View 2026 Date Statement

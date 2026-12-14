@@ -132,9 +132,11 @@ async function readFullStoreFromMongo() {
       ...(doc.checkInTime ? { checkInTime: doc.checkInTime } : {}),
       ...(doc.checkInPhoto ? { checkInPhoto: doc.checkInPhoto } : {}),
       ...(doc.checkInTimestamp ? { checkInTimestamp: doc.checkInTimestamp } : {}),
+      ...(doc.checkInMethod ? { checkInMethod: doc.checkInMethod } : {}),
       ...(doc.checkOutTime ? { checkOutTime: doc.checkOutTime } : {}),
       ...(doc.checkOutPhoto ? { checkOutPhoto: doc.checkOutPhoto } : {}),
       ...(doc.checkOutTimestamp ? { checkOutTimestamp: doc.checkOutTimestamp } : {}),
+      ...(doc.checkOutMethod ? { checkOutMethod: doc.checkOutMethod } : {}),
       ...(doc.totalDuration ? { totalDuration: doc.totalDuration } : {}),
     };
   }
@@ -267,9 +269,11 @@ app.put('/api/store', requireDB, async (req, res) => {
             ...(rec.checkInTime ? { checkInTime: rec.checkInTime } : {}),
             ...(rec.checkInPhoto ? { checkInPhoto: rec.checkInPhoto } : {}),
             ...(rec.checkInTimestamp ? { checkInTimestamp: rec.checkInTimestamp } : {}),
+            ...(rec.checkInMethod ? { checkInMethod: rec.checkInMethod } : {}),
             ...(rec.checkOutTime ? { checkOutTime: rec.checkOutTime } : {}),
             ...(rec.checkOutPhoto ? { checkOutPhoto: rec.checkOutPhoto } : {}),
             ...(rec.checkOutTimestamp ? { checkOutTimestamp: rec.checkOutTimestamp } : {}),
+            ...(rec.checkOutMethod ? { checkOutMethod: rec.checkOutMethod } : {}),
             ...(rec.totalDuration ? { totalDuration: rec.totalDuration } : {}),
           });
         }

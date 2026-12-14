@@ -227,7 +227,7 @@ function setupAllTabs(ss) {
     },
     {
       name: "Staff Personal Details",
-      headers: ["Staff ID", "Full Name", "Nickname", "Display Name", "Phone Number", "Mobile Device", "Aadhaar Number", "Aadhaar Front Photo", "Aadhaar Back Photo", "Father Phone", "Village / City", "Full Address", "DOB", "Age", "Marital Status", "Degree Status", "Course", "Joining Date", "Role", "Blood Group", "UPI ID", "Label Color", "Status", "Updated At"]
+      headers: ["Staff ID", "Full Name", "Nickname", "Display Name", "Phone Number", "Mobile Device", "Caste", "Sub-Caste", "Aadhaar Number", "Aadhaar Front Photo", "Aadhaar Back Photo", "Father Phone", "Village / City", "Full Address", "DOB", "Age", "Marital Status", "Degree Status", "Course", "Joining Date", "Role", "Blood Group", "UPI ID", "Label Color", "Status", "Updated At"]
     },
     {
       name: "Daily Incentives 2026",
@@ -296,6 +296,8 @@ function upsertStaffProfile(ss, data, timestamp) {
     data.employeeDisplayName || "-",
     data.phoneNumber || "-",
     data.mobileDevice || "-",
+    data.caste || "-",
+    data.subCaste || "-",
     data.aadhaarNumber || "-",
     data.aadhaarFrontPhoto ? "Uploaded ✓" : "Missing",
     data.aadhaarBackPhoto ? "Uploaded ✓" : "Missing",

@@ -80,7 +80,6 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
             audio: false,
           });
         } catch (constraintErr) {
-          // Graceful fallback to basic video: true for laptop webcams that reject facingMode
           const errName = constraintErr instanceof Error ? constraintErr.name : '';
           if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
             throw constraintErr;
@@ -112,7 +111,6 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     [stopStream]
   );
 
-  // Start camera whenever modal opens or facingMode changes (and no preview is frozen)
   useEffect(() => {
     if (!isOpen) {
       stopStream();
@@ -164,7 +162,6 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     playShutterSound();
     setCapturedPhoto(jpegDataUrl);
     setCapturedAt(new Date());
-    // Release camera hardware immediately once frame is captured
     stopStream();
   };
 
@@ -195,28 +192,30 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   const isCheckIn = mode === 'check-in';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/85 backdrop-blur-md p-3 sm:p-4">
+      <div className="glass-panel-dark rounded-3xl w-full max-w-lg overflow-hidden flex flex-col border border-cyan-400/35">
         {/* Header */}
         <div
-          className={`px-5 py-3.5 border-b flex items-center justify-between gap-2 ${
-            isCheckIn
-              ? 'bg-emerald-50 border-emerald-200'
-              : 'bg-amber-50 border-amber-200'
+          className={`px-5 py-3.5 border-b border-white/15 flex items-center justify-between gap-2 ${
+            isCheckIn ? 'bg-emerald-500/15' : 'bg-amber-500/15'
           }`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Camera
                 className={`h-4 w-4 shrink-0 ${
-                  isCheckIn ? 'text-emerald-700' : 'text-amber-700'
+                  isCheckIn ? 'text-emerald-300' : 'text-amber-300'
                 }`}
               />
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">
+              <h3
+                className={`font-display font-bold text-sm sm:text-base truncate ${
+                  isCheckIn ? 'neon-emerald' : 'neon-gold'
+                }`}
+              >
                 {isCheckIn ? 'Arrival Check-In Camera' : 'Departure Check-Out Camera'}
               </h3>
             </div>
-            <p className="text-xs text-slate-600 truncate mt-0.5">
+            <p className="text-xs text-slate-300 truncate mt-0.5">
               {staffLabel} • {isoDate} (Live Camera Only)
             </p>
           </div>
@@ -224,7 +223,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
             type="button"
             onClick={handleClose}
             aria-label="Close Camera"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
@@ -232,7 +231,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
         {/* Camera Viewport / Preview */}
         <div className="p-4 space-y-4">
-          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 flex items-center justify-center">
+          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black/80 border border-white/20 flex items-center justify-center shadow-[0_0_24px_-6px_rgba(0,245,255,0.4)]">
             {capturedPhoto ? (
               <img
                 src={capturedPhoto}
@@ -241,14 +240,14 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
               />
             ) : cameraError ? (
               <div className="p-5 text-center text-white space-y-3 max-w-sm">
-                <AlertTriangle className="h-8 w-8 text-amber-400 mx-auto" />
+                <AlertTriangle className="h-8 w-8 text-amber-300 mx-auto" />
                 <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                   {cameraError}
                 </p>
                 <button
                   type="button"
                   onClick={() => startCamera(activeFacingMode)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-900 hover:bg-slate-100 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500/30 text-cyan-100 border border-cyan-300/50 hover:bg-cyan-500/45 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Retry Camera
@@ -267,16 +266,15 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                   }`}
                 />
                 {(isStarting || !streamReady) && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-white text-xs font-semibold">
+                  <div className="absolute inset-0 flex items-center justify-center bg-[#03050c]/75 text-cyan-200 text-xs font-semibold">
                     Starting live camera ({activeFacingMode === 'user' ? 'Front' : 'Rear'})...
                   </div>
                 )}
               </>
             )}
 
-            {/* Live / Preview Timestamp Badge */}
             {capturedPhoto && capturedAt && (
-              <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/75 text-white text-xs font-bold tabular-nums">
+              <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/75 border border-cyan-400/40 neon-cyan text-xs font-bold tabular-nums">
                 IST: {formatISTTimeOnly(capturedAt)}
               </div>
             )}
@@ -290,7 +288,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
               <button
                 type="button"
                 onClick={handleRetake}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-white/10 text-slate-200 border border-white/18 hover:bg-white/18 cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" />
                 Retake
@@ -301,7 +299,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                 data-sound="custom"
                 onClick={handleConfirmTick}
                 aria-label="Confirm and Auto-Save Attendance"
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border border-emerald-300/60 shadow-[0_0_20px_-4px_rgba(0,255,157,0.65)] hover:brightness-110 cursor-pointer"
               >
                 <Check className="h-5 w-5 stroke-[2.5]" />
                 ✓ Confirm {isCheckIn ? 'Check-In' : 'Check-Out'}
@@ -312,9 +310,9 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
               <button
                 type="button"
                 onClick={handleFlipCamera}
-                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 text-slate-100 border border-white/18 hover:bg-white/18 cursor-pointer"
               >
-                <SwitchCamera className="h-4 w-4" />
+                <SwitchCamera className="h-4 w-4 text-cyan-300" />
                 {activeFacingMode === 'environment' ? 'Flip to Front Camera' : 'Flip to Back Camera'}
               </button>
 
@@ -322,7 +320,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                 type="button"
                 onClick={() => startCamera(activeFacingMode)}
                 title="Retry Camera"
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold border border-white/18 bg-white/8 text-slate-200 hover:bg-white/15 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Retry
@@ -333,7 +331,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                 data-sound="custom"
                 onClick={handleCapturePhoto}
                 disabled={Boolean(cameraError) || isStarting}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-500 to-violet-600 text-white border border-cyan-300/55 shadow-[0_0_18px_-4px_rgba(0,245,255,0.65)] hover:brightness-110 disabled:opacity-40 cursor-pointer"
               >
                 <Camera className="h-4 w-4" />
                 Capture Photo

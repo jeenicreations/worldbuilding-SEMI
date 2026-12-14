@@ -85,7 +85,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
   const fullName = employee?.fullName || editor?.fullName || staffProfile?.fullName || '';
   const nickname = employee?.nickname || editor?.nickname || staffProfile?.nickname || '';
   const colorHex =
-    staffProfile?.colorHex || employee?.colorHex || editor?.colorHex || '#2563EB';
+    staffProfile?.colorHex || employee?.colorHex || editor?.colorHex || '#38BDF8';
   const phone = employee?.phone || editor?.phone || staffProfile?.phone || '';
   const totalVideos = rows.reduce((s, r) => s + r.videosDone, 0);
 
@@ -96,11 +96,11 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
   const remaining = combinedEarned - totalSalaryTaken;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 bg-slate-50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#03050c]/75 backdrop-blur-md p-4">
+      <div className="glass-panel-dark rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/15 flex items-center justify-between gap-4 bg-white/5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold neon-cyan uppercase tracking-wider mb-1.5 font-display">
               <CalendarDays className="h-3.5 w-3.5" />
               2026 Date-by-Date Statement
             </div>
@@ -117,61 +117,63 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-white border border-transparent hover:border-slate-200 cursor-pointer shrink-0"
+            className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 px-6 py-4 bg-white border-b border-slate-100">
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">Daily Earnings</div>
-            <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 px-6 py-4 bg-white/4 border-b border-white/12">
+          <div className="p-3 rounded-xl glass-subcard">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase">Daily Earnings</div>
+            <div className="text-base font-bold text-white tabular-nums mt-0.5">
               {formatINR(totalEarnings)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
-            <div className="text-[11px] font-semibold text-blue-700 uppercase">Incentives</div>
-            <div className="text-base font-bold text-blue-900 tabular-nums mt-0.5">
+          <div className="p-3 rounded-xl glass-accent-cyan">
+            <div className="text-[11px] font-semibold text-cyan-200 uppercase">Incentives</div>
+            <div className="text-base font-bold neon-cyan tabular-nums mt-0.5">
               {formatINR(totalIncentives)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200">
-            <div className="text-[11px] font-semibold text-sky-700 uppercase">Videos Done</div>
-            <div className="text-base font-bold text-sky-900 tabular-nums mt-0.5">
+          <div className="p-3 rounded-xl glass-accent-sky">
+            <div className="text-[11px] font-semibold text-sky-200 uppercase">Videos Done</div>
+            <div className="text-base font-bold neon-sky tabular-nums mt-0.5">
               {totalVideos}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-            <div className="text-[11px] font-semibold text-emerald-700 uppercase">Combined Earned</div>
-            <div className="text-base font-bold text-emerald-900 tabular-nums mt-0.5">
+          <div className="p-3 rounded-xl glass-accent-emerald">
+            <div className="text-[11px] font-semibold text-emerald-200 uppercase">Combined</div>
+            <div className="text-base font-bold neon-emerald tabular-nums mt-0.5">
               {formatINR(combinedEarned)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200">
-            <div className="text-[11px] font-semibold text-rose-700 uppercase">Salary Taken</div>
-            <div className="text-base font-bold text-rose-900 tabular-nums mt-0.5">
+          <div className="p-3 rounded-xl glass-accent-magenta">
+            <div className="text-[11px] font-semibold text-rose-200 uppercase">Salary Taken</div>
+            <div className="text-base font-bold neon-magenta tabular-nums mt-0.5">
               {formatINR(totalSalaryTaken)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-slate-900 text-white">
-            <div className="text-[11px] font-semibold text-slate-300 uppercase">Balance Due</div>
-            <div className="text-base font-bold tabular-nums mt-0.5">{formatINR(remaining)}</div>
+          <div className="p-3 rounded-xl glass-accent-gold">
+            <div className="text-[11px] font-semibold text-amber-200 uppercase">Balance Due</div>
+            <div className="text-base font-bold neon-gold tabular-nums mt-0.5">
+              {formatINR(remaining)}
+            </div>
           </div>
         </div>
 
         {/* Date-by-date table */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {rows.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-sm">
-              No 2026 earnings, incentives, salary payouts, or attendance logged yet for this person.
+            <div className="text-center py-12 text-slate-400 text-sm">
+              No 2026 earnings, incentives, videos, salary payouts, or attendance logged yet for this person.
             </div>
           ) : (
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto glass-subcard rounded-2xl">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr className="bg-white/6 border-b border-white/12 text-[11px] uppercase tracking-wider text-cyan-200/80">
                     <th className="py-2.5 px-3 font-semibold">Date (2026)</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Earning</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Incentive</th>
@@ -181,42 +183,50 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                     <th className="py-2.5 px-3 font-semibold">Payout Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-white/10">
                   {rows.map((r) => (
-                    <tr key={r.isoDate} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3 font-medium text-slate-800 whitespace-nowrap">
+                    <tr key={r.isoDate} className="hover:bg-white/5">
+                      <td className="py-2.5 px-3 font-medium text-slate-100 whitespace-nowrap">
                         <div>{formatStatementDate(r.isoDate)}</div>
                         <div className="text-[11px] font-mono text-slate-400">{r.isoDate}</div>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-slate-900">
+                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-white">
                         {r.earning > 0 ? formatINR(r.earning) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-blue-700">
+                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums neon-cyan">
                         {r.incentive > 0 ? formatINR(r.incentive) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-sky-700">
+                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums neon-sky">
                         {r.videosDone > 0 ? r.videosDone : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-rose-600">
+                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums neon-magenta">
                         {r.salaryTaken > 0 ? formatINR(r.salaryTaken) : '—'}
                       </td>
                       <td className="py-2.5 px-3">
                         {r.attendance ? (
                           <div className="space-y-0.5">
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold border ${
                                 r.attendance.status === 'Present'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45'
+                                  : 'bg-rose-500/20 text-rose-200 border-rose-400/45'
                               }`}
                             >
                               {r.attendance.status}
                             </span>
                             {(r.attendance.checkInTime || r.attendance.checkOutTime) && (
-                              <div className="text-[11px] text-slate-500 tabular-nums">
-                                {r.attendance.checkInTime ? `In: ${r.attendance.checkInTime}` : ''}
+                              <div className="text-[11px] text-slate-400 tabular-nums">
+                                {r.attendance.checkInTime
+                                  ? `In: ${r.attendance.checkInTime}${
+                                      r.attendance.checkInMethod ? ` (${r.attendance.checkInMethod})` : ''
+                                    }`
+                                  : ''}
                                 {r.attendance.checkInTime && r.attendance.checkOutTime ? ' • ' : ''}
-                                {r.attendance.checkOutTime ? `Out: ${r.attendance.checkOutTime}` : ''}
+                                {r.attendance.checkOutTime
+                                  ? `Out: ${r.attendance.checkOutTime}${
+                                      r.attendance.checkOutMethod ? ` (${r.attendance.checkOutMethod})` : ''
+                                    }`
+                                  : ''}
                                 {r.attendance.totalDuration && r.attendance.totalDuration !== '—'
                                   ? ` (${r.attendance.totalDuration})`
                                   : ''}
@@ -224,10 +234,10 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                             )}
                           </div>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-500">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-xs text-slate-600">
+                      <td className="py-2.5 px-3 text-xs text-slate-300">
                         {r.payoutNotes.length > 0 ? r.payoutNotes.join('; ') : '—'}
                       </td>
                     </tr>
