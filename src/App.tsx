@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FileCheck2, X } from 'lucide-react';
+import { ADMIN_SESSION_KEY, AdminAccessGate } from './components/AdminAccessGate';
 import { AppShell } from './components/AppShell';
 import { EmployeeStatementModal } from './components/EmployeeStatementModal';
 import { PasswordModal } from './components/PasswordModal';
@@ -77,6 +78,14 @@ function markPdfDateDownloaded(isoDate: string) {
 }
 
 export default function App() {
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
   const {
     store,
     staffById,
@@ -118,7 +127,7 @@ export default function App() {
     updateSettings,
     exportJsonBackup,
     importJsonBackup,
-  } = useAppStore();
+  } = useAppStore(isUnlocked);
 
   const [activeSection, setActiveSection] = useState<NavSection>('daily-earnings');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIST2026());
@@ -301,6 +310,10 @@ export default function App() {
     statementTarget?.employee?.staffId ??
     statementTarget?.editor?.staffId ??
     null;
+
+  if (!isUnlocked) {
+    return <AdminAccessGate onUnlock={() => setIsUnlocked(true)} />;
+  }
 
   return (
     <AppShell

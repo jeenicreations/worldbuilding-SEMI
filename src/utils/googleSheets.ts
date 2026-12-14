@@ -8,11 +8,23 @@ import {
 } from './calendar2026';
 import { formatEmployeeDisplayName } from './format';
 
-// Hardcoded + Configurable Central Google Apps Script Web App URL shared across Mobile & Laptop
+// Universal Shared Cloud Database Endpoint (Mobile <-> Google Sheets <-> Laptop)
+// Paste your deployed Google Apps Script Web App URL here (or configure via Settings / VITE_GOOGLE_SHEETS_URL)
+export const CLOUD_SYNC_URL = 'YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE';
+
 export const DEFAULT_GAS_WEB_APP_URL = (
-  import.meta.env.VITE_GOOGLE_SHEETS_URL || ''
+  import.meta.env.VITE_GOOGLE_SHEETS_URL || CLOUD_SYNC_URL
 ).trim();
 export const DEFAULT_GOOGLE_SHEETS_URL = DEFAULT_GAS_WEB_APP_URL;
+
+export function isValidCloudSyncUrl(url: string | undefined | null): boolean {
+  const trimmed = (url || '').trim();
+  return (
+    Boolean(trimmed) &&
+    trimmed !== 'YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE' &&
+    /^https?:\/\//i.test(trimmed)
+  );
+}
 
 export interface CloudFetchResult {
   ok: boolean;
@@ -23,7 +35,7 @@ export interface CloudFetchResult {
 
 export async function fetchCloudStateFromSheets(url: string): Promise<CloudFetchResult> {
   const trimmed = url.trim();
-  if (!trimmed) {
+  if (!isValidCloudSyncUrl(trimmed)) {
     return { ok: false, hasCloudData: false, message: 'No Google Sheets Web App URL configured.' };
   }
 
@@ -360,8 +372,8 @@ export async function pushFullStateToSheets(
   actionName = 'SYNC_FULL_STATE'
 ): Promise<{ ok: boolean; message: string }> {
   const trimmed = url.trim();
-  if (!trimmed) {
-    return { ok: false, message: 'No Google Apps Script Web App URL configured.' };
+  if (!isValidCloudSyncUrl(trimmed)) {
+    return { ok: false, message: 'No valid Google Apps Script Web App URL configured.' };
   }
 
   const payload = buildFullCloudSyncPayload(store, actionName);

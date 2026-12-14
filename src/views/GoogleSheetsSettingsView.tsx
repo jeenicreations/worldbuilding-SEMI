@@ -12,6 +12,7 @@ import {
 import { AppSettings, DbSyncStatus, SyncStatus } from '../types';
 import { fetchBackendHealth } from '../utils/backendApi';
 import { formatDateTimeIST } from '../utils/calendar2026';
+import { CLOUD_SYNC_URL, isValidCloudSyncUrl } from '../utils/googleSheets';
 import APPS_SCRIPT_SNIPPET from '../../google-apps-script/Code.gs?raw';
 
 interface GoogleSheetsSettingsViewProps {
@@ -41,7 +42,9 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
   onExportJson,
   onImportJson,
 }) => {
-  const [urlInput, setUrlInput] = useState(settings.googleSheetsUrl);
+  const [urlInput, setUrlInput] = useState(() =>
+    isValidCloudSyncUrl(settings.googleSheetsUrl) ? settings.googleSheetsUrl : ''
+  );
   const [sheetTitleInput, setSheetTitleInput] = useState(settings.sheetTitle);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -122,8 +125,9 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
             CLOUD SYNC, MONGODB &amp; JSON BACKUP
           </h2>
           <p className="text-sm text-slate-300 mt-1">
-            Bi-directional Google Sheets sync (<code className="text-cyan-200">5s</code> polling +{' '}
-            <code className="text-cyan-200">updatedAt</code> merge), Express/MongoDB backend (
+            Bi-directional Google Sheets sync (<code className="text-cyan-200">3s</code> polling +{' '}
+            <code className="text-cyan-200">updatedAt</code> merge via{' '}
+            <code className="text-cyan-200">CLOUD_SYNC_URL</code>), Express/MongoDB backend (
             <code className="text-cyan-200">/api/store</code>), and instant local cache.
           </p>
         </div>
@@ -269,6 +273,16 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
             className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm"
           />
         </div>
+
+        {!isValidCloudSyncUrl(settings.googleSheetsUrl) && (
+          <div className="p-3 rounded-xl glass-accent-gold text-xs text-amber-100">
+            <strong>Placeholder Active:</strong> Update{' '}
+            <code className="text-amber-200">CLOUD_SYNC_URL</code> in{' '}
+            <code className="text-amber-200">src/utils/googleSheets.ts</code> (currently{' '}
+            <code className="text-amber-200">{CLOUD_SYNC_URL}</code>) OR paste your live{' '}
+            <code className="text-amber-200">/exec</code> URL below.
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-semibold text-slate-300 mb-1">

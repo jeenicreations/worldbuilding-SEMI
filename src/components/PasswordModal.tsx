@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, ShieldAlert, X } from 'lucide-react';
-import { ADMIN_DELETE_PASSWORD } from '../store/useAppStore';
+import { ADMIN_DELETE_CODES } from '../store/useAppStore';
 import { playAlertTone, playSuccessChime } from '../utils/sound';
 
 interface PasswordModalProps {
@@ -37,7 +37,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.trim() !== ADMIN_DELETE_PASSWORD) {
+    if (!ADMIN_DELETE_CODES.includes(password.trim())) {
       playAlertTone();
       setError('Incorrect Password. Data remains untouched.');
       return;
@@ -82,7 +82,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
           <div>
             <label className="block text-xs font-bold neon-gold uppercase tracking-wider mb-1.5">
-              Admin Password
+              Admin No (108) or Security Password
             </label>
             <input
               type="password"
@@ -92,7 +92,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
                 setPassword(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="Enter admin password..."
+              placeholder="Enter 108 or admin password..."
               className="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm tabular-nums"
             />
             {error && (

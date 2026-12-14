@@ -106,7 +106,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'sheets-settings',
     label: 'Google Sheets Backup Settings',
-    subtitle: '5s two-way sync & JSON backup',
+    subtitle: '3s two-way sync & JSON backup',
     glassClass: 'glass-indigo',
     icon: FileSpreadsheet,
   },
@@ -399,7 +399,30 @@ export const AppShell: React.FC<AppShellProps> = ({
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">{children}</main>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {syncStatus === 'not-configured' && activeSection !== 'sheets-settings' && (
+          <div className="glass-accent-gold rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-display text-xs sm:text-sm font-bold neon-gold">
+                CLOUD SYNC URL SETUP REQUIRED (SHARED MULTI-DEVICE SYNC)
+              </div>
+              <p className="text-xs text-slate-200 mt-0.5">
+                <code className="text-amber-200">CLOUD_SYNC_URL</code> still contains the placeholder URL.
+                Paste your deployed Google Apps Script Web App URL once so Phone &amp; Laptop sync every 3 seconds.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleNavigate('sheets-settings')}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-white border border-amber-300/60 shadow-[0_0_16px_-4px_rgba(255,215,0,0.65)] hover:brightness-110 cursor-pointer shrink-0"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Setup Cloud Sync URL
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 };

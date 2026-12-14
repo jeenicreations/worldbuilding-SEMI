@@ -32,12 +32,15 @@ import { formatEmployeeDisplayName } from '../utils/format';
 import {
   DEFAULT_GAS_WEB_APP_URL,
   fetchCloudStateFromSheets,
+  isValidCloudSyncUrl,
   pushFullStateToSheets,
 } from '../utils/googleSheets';
 
 export const STORAGE_KEY = 'wb_payments_2026_v2';
 const LEGACY_STORAGE_KEY = 'wb_payments_2026_v1';
+export const ADMIN_ACCESS_NO = '108';
 export const ADMIN_DELETE_PASSWORD = '7989736006';
+export const ADMIN_DELETE_CODES = [ADMIN_ACCESS_NO, ADMIN_DELETE_PASSWORD];
 
 const DEFAULT_STORE: AppDataStore = {
   version: 2,
@@ -106,7 +109,9 @@ function loadInitialStore(): AppDataStore {
         maxStaffId
       ),
       settings: {
-        googleSheetsUrl: parsed.settings?.googleSheetsUrl || DEFAULT_GAS_WEB_APP_URL,
+        googleSheetsUrl: isValidCloudSyncUrl(parsed.settings?.googleSheetsUrl)
+          ? parsed.settings!.googleSheetsUrl
+          : DEFAULT_GAS_WEB_APP_URL,
         sheetTitle: parsed.settings?.sheetTitle || 'WORLDBUILDING PAYMENTS - 2026 Earnings',
         lastSyncedAt: parsed.settings?.lastSyncedAt || null,
         autoSyncEnabled: parsed.settings?.autoSyncEnabled ?? true,
@@ -171,10 +176,10 @@ function getDomainFingerprint(s: AppDataStore): string {
   });
 }
 
-export function useAppStore() {
+export function useAppStore(isUnlocked = true) {
   const [store, setStore] = useState<AppDataStore>(() => loadInitialStore());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
-    loadInitialStore().settings.googleSheetsUrl ? 'idle' : 'not-configured'
+    isValidCloudSyncUrl(loadInitialStore().settings.googleSheetsUrl) ? 'idle' : 'not-configured'
   );
   const [syncMessage, setSyncMessage] = useState<string>('');
   const [cloudHydrated, setCloudHydrated] = useState<boolean>(false);
@@ -325,11 +330,12 @@ export function useAppStore() {
     return { ok: false, message: msg };
   }, []);
 
-  // Initial Two-Way Google Sheets Cloud Hydration (GET ?action=FETCH_ALL)
+  // Initial Two-Way Google Sheets Cloud Hydration immediately on unlock (GET ?action=FETCH_ALL)
   useEffect(() => {
+    if (!isUnlocked) return;
     let cancelled = false;
     const url = storeRef.current.settings.googleSheetsUrl.trim();
-    if (!url) {
+    if (!isValidCloudSyncUrl(url)) {
       sheetsReadyRef.current = true;
       setCloudHydrated(true);
       setSyncStatus('not-configured');
@@ -377,12 +383,13 @@ export function useAppStore() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isUnlocked]);
 
-  // Live Cross-Device Polling (every 5 seconds + window focus / visibilitychange)
+  // Live Cross-Device Polling (every 3 seconds + window focus / visibilitychange)
   useEffect(() => {
+    if (!isUnlocked) return;
     const url = store.settings.googleSheetsUrl.trim();
-    if (!url) return;
+    if (!isValidCloudSyncUrl(url)) return;
 
     const pollCloud = async () => {
       if (!sheetsReadyRef.current || hasPendingSheetsEditRef.current) return;
@@ -401,7 +408,7 @@ export function useAppStore() {
       }
     };
 
-    const intervalId = window.setInterval(pollCloud, 5000);
+    const intervalId = window.setInterval(pollCloud, 3000);
     const handleFocus = () => {
       void pollCloud();
     };
@@ -413,18 +420,18 @@ export function useAppStore() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleFocus);
     };
-  }, [store.settings.googleSheetsUrl]);
+  }, [isUnlocked, store.settings.googleSheetsUrl]);
 
   // Fast 250ms coalesced Google Sheets push on local edits
   useEffect(() => {
-    if (!sheetsReadyRef.current) return;
+    if (!isUnlocked || !sheetsReadyRef.current) return;
     if (skipNextSheetsPushRef.current) {
       skipNextSheetsPushRef.current = false;
       return;
     }
 
     const url = store.settings.googleSheetsUrl.trim();
-    if (!url) {
+    if (!isValidCloudSyncUrl(url)) {
       setSyncStatus('not-configured');
       return;
     }
@@ -483,7 +490,7 @@ export function useAppStore() {
   const syncNow = useCallback(
     async (testOnly = false): Promise<{ ok: boolean; message: string }> => {
       const url = storeRef.current.settings.googleSheetsUrl.trim();
-      if (!url) {
+      if (!isValidCloudSyncUrl(url)) {
         setSyncStatus('not-configured');
         return { ok: false, message: 'Please enter your Google Apps Script Web App URL first.' };
       }
@@ -543,7 +550,7 @@ export function useAppStore() {
 
   const pushSheetsFullNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
     const url = storeRef.current.settings.googleSheetsUrl.trim();
-    if (!url) {
+    if (!isValidCloudSyncUrl(url)) {
       setSyncStatus('not-configured');
       return { ok: false, message: 'Please enter your Google Apps Script Web App URL first.' };
     }
