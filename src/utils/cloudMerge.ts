@@ -1,0 +1,300 @@
+import type {
+  AppDataStore,
+  AttendanceRecord,
+  AttendanceStatus,
+  RecentlyDeletedItem,
+} from '../types';
+
+export function normalizeDailyAttendanceMap(
+  raw: unknown
+): Record<string, Record<string, AttendanceRecord>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, Record<string, AttendanceRecord>> = {};
+  for (const [staffId, dateMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!dateMap || typeof dateMap !== 'object') continue;
+    const cleanDates: Record<string, AttendanceRecord> = {};
+    for (const [isoDate, val] of Object.entries(dateMap as Record<string, unknown>)) {
+      if (typeof val === 'string') {
+        cleanDates[isoDate] = { status: val as AttendanceStatus, updatedAt: 1 };
+      } else if (val && typeof val === 'object' && 'status' in val) {
+        const rec = val as AttendanceRecord;
+        cleanDates[isoDate] = {
+          ...rec,
+          updatedAt:
+            typeof rec.updatedAt === 'number'
+              ? rec.updatedAt
+              : rec.checkOutTimestamp
+              ? Date.parse(rec.checkOutTimestamp) || 1
+              : rec.checkInTimestamp
+              ? Date.parse(rec.checkInTimestamp) || 1
+              : 1,
+        };
+      }
+    }
+    result[staffId] = cleanDates;
+  }
+  return result;
+}
+
+function getItemTs(item: { updatedAt?: number; createdAt?: string; addedAt?: string; timestamp?: string; deletedAt?: string }): number {
+  if (typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)) {
+    return item.updatedAt;
+  }
+  const iso = item.createdAt || item.addedAt || item.timestamp || item.deletedAt;
+  if (iso) {
+    const parsed = Date.parse(iso);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 1;
+}
+
+function mergeKeyedEntities<
+  T extends { updatedAt?: number; createdAt?: string; addedAt?: string; timestamp?: string }
+>(
+  localList: T[],
+  remoteList: T[],
+  getId: (item: T) => string,
+  tombstonePrefix: string,
+  tombstones: Record<string, number>
+): T[] {
+  const map = new Map<string, T>();
+
+  const consider = (item: T) => {
+    const id = getId(item);
+    const tKey = `${tombstonePrefix}:${id}`;
+    const tombTs = tombstones[tKey] || 0;
+    const itemTs = getItemTs(item);
+
+    if (tombTs >= itemTs) {
+      map.delete(id);
+      return;
+    }
+
+    const existing = map.get(id);
+    if (!existing || itemTs > getItemTs(existing)) {
+      map.set(id, { ...item, updatedAt: itemTs });
+    }
+  };
+
+  for (const item of localList) consider(item);
+  for (const item of remoteList) consider(item);
+
+  return Array.from(map.values());
+}
+
+function mergeNumericDateGrid(
+  localGrid: Record<string, Record<string, number>>,
+  localTsGrid: Record<string, Record<string, number>>,
+  remoteGrid: Record<string, Record<string, number>>,
+  remoteTsGrid: Record<string, Record<string, number>>,
+  tombstonePrefix: string,
+  tombstones: Record<string, number>
+): {
+  values: Record<string, Record<string, number>>;
+  timestamps: Record<string, Record<string, number>>;
+} {
+  const values: Record<string, Record<string, number>> = {};
+  const timestamps: Record<string, Record<string, number>> = {};
+
+  const allEntityIds = new Set([...Object.keys(localGrid), ...Object.keys(remoteGrid)]);
+
+  for (const empId of allEntityIds) {
+    const lMap = localGrid[empId] || {};
+    const lTs = localTsGrid[empId] || {};
+    const rMap = remoteGrid[empId] || {};
+    const rTs = remoteTsGrid[empId] || {};
+    const allDates = new Set([...Object.keys(lMap), ...Object.keys(rMap)]);
+
+    for (const isoDate of allDates) {
+      const hasL = Object.prototype.hasOwnProperty.call(lMap, isoDate) && lMap[isoDate] > 0;
+      const hasR = Object.prototype.hasOwnProperty.call(rMap, isoDate) && rMap[isoDate] > 0;
+      const tLocal = hasL ? lTs[isoDate] || 1 : 0;
+      const tRemote = hasR ? rTs[isoDate] || 1 : 0;
+      const tTomb = tombstones[`${tombstonePrefix}:${empId}:${isoDate}`] || 0;
+
+      const bestTs = Math.max(tLocal, tRemote);
+      if (bestTs === 0 || tTomb >= bestTs) {
+        continue;
+      }
+
+      const chosenVal = tRemote > tLocal ? rMap[isoDate] : lMap[isoDate];
+      if (!values[empId]) values[empId] = {};
+      if (!timestamps[empId]) timestamps[empId] = {};
+      values[empId][isoDate] = chosenVal;
+      timestamps[empId][isoDate] = bestTs;
+    }
+  }
+
+  return { values, timestamps };
+}
+
+function mergeAttendanceGrid(
+  localGrid: Record<string, Record<string, AttendanceRecord>>,
+  remoteGrid: Record<string, Record<string, AttendanceRecord>>,
+  tombstones: Record<string, number>
+): Record<string, Record<string, AttendanceRecord>> {
+  const merged: Record<string, Record<string, AttendanceRecord>> = {};
+  const allStaffIds = new Set([...Object.keys(localGrid), ...Object.keys(remoteGrid)]);
+
+  for (const staffId of allStaffIds) {
+    const lMap = localGrid[staffId] || {};
+    const rMap = remoteGrid[staffId] || {};
+    const allDates = new Set([...Object.keys(lMap), ...Object.keys(rMap)]);
+
+    for (const isoDate of allDates) {
+      const lRec = lMap[isoDate];
+      const rRec = rMap[isoDate];
+      const tLocal = lRec ? lRec.updatedAt || 1 : 0;
+      const tRemote = rRec ? rRec.updatedAt || 1 : 0;
+      const tTomb = tombstones[`attendance:${staffId}:${isoDate}`] || 0;
+
+      const bestTs = Math.max(tLocal, tRemote);
+      if (bestTs === 0 || tTomb >= bestTs) {
+        continue;
+      }
+
+      const chosen = tRemote > tLocal ? rRec : lRec;
+      if (chosen) {
+        if (!merged[staffId]) merged[staffId] = {};
+        merged[staffId][isoDate] = { ...chosen, updatedAt: bestTs };
+      }
+    }
+  }
+
+  return merged;
+}
+
+function mergeRecentlyDeleted(
+  localList: RecentlyDeletedItem[],
+  remoteList: RecentlyDeletedItem[],
+  tombstones: Record<string, number>
+): RecentlyDeletedItem[] {
+  const map = new Map<string, RecentlyDeletedItem>();
+  for (const item of [...localList, ...remoteList]) {
+    const itemTs = getItemTs(item);
+    const purgedTs = tombstones[`trash:${item.deleteId}`] || 0;
+    if (purgedTs >= itemTs) {
+      map.delete(item.deleteId);
+      continue;
+    }
+    const existing = map.get(item.deleteId);
+    if (!existing || itemTs > getItemTs(existing)) {
+      map.set(item.deleteId, { ...item, updatedAt: itemTs });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+}
+
+/**
+ * Granular record-level merge between local and remote cloud state.
+ * Newest per-record `updatedAt` epoch timestamp always wins, preventing
+ * concurrent Mobile <-> Laptop edits from overwriting each other.
+ */
+export function mergeStoresByUpdatedAt(
+  local: AppDataStore,
+  remote: Partial<AppDataStore>
+): AppDataStore {
+  const tombstones: Record<string, number> = { ...(local.tombstones || {}) };
+  for (const [k, v] of Object.entries(remote.tombstones || {})) {
+    if (typeof v === 'number' && v > (tombstones[k] || 0)) {
+      tombstones[k] = v;
+    }
+  }
+
+  const staffProfiles = mergeKeyedEntities(
+    local.staffProfiles,
+    Array.isArray(remote.staffProfiles) ? remote.staffProfiles : [],
+    (s) => String(s.id),
+    'staff',
+    tombstones
+  ).sort((a, b) => a.id - b.id);
+
+  const earningsRoster = mergeKeyedEntities(
+    local.earningsRoster,
+    Array.isArray(remote.earningsRoster) ? remote.earningsRoster : [],
+    (e) => e.id,
+    'emp',
+    tombstones
+  );
+
+  const attendanceRoster = mergeKeyedEntities(
+    local.attendanceRoster,
+    Array.isArray(remote.attendanceRoster) ? remote.attendanceRoster : [],
+    (a) => String(a.staffId),
+    'attRoster',
+    tombstones
+  ).sort((a, b) => a.staffId - b.staffId);
+
+  const salaryPayouts = mergeKeyedEntities(
+    local.salaryPayouts,
+    Array.isArray(remote.salaryPayouts) ? remote.salaryPayouts : [],
+    (p) => p.id,
+    'payout',
+    tombstones
+  ).sort((a, b) => b.date.localeCompare(a.date) || b.timestamp.localeCompare(a.timestamp));
+
+  const oldEmployees = mergeKeyedEntities(
+    local.oldEmployees,
+    Array.isArray(remote.oldEmployees) ? remote.oldEmployees : [],
+    (o) => o.archiveId,
+    'old',
+    tombstones
+  );
+
+  const earningsMerged = mergeNumericDateGrid(
+    local.dailyEarnings,
+    local.dailyEarningsUpdatedAt || {},
+    remote.dailyEarnings && typeof remote.dailyEarnings === 'object' ? remote.dailyEarnings : {},
+    remote.dailyEarningsUpdatedAt || {},
+    'earning',
+    tombstones
+  );
+
+  const incentivesMerged = mergeNumericDateGrid(
+    local.dailyIncentives,
+    local.dailyIncentivesUpdatedAt || {},
+    remote.dailyIncentives && typeof remote.dailyIncentives === 'object' ? remote.dailyIncentives : {},
+    remote.dailyIncentivesUpdatedAt || {},
+    'incentive',
+    tombstones
+  );
+
+  const dailyAttendance = mergeAttendanceGrid(
+    local.dailyAttendance,
+    normalizeDailyAttendanceMap(remote.dailyAttendance),
+    tombstones
+  );
+
+  const recentlyDeleted = mergeRecentlyDeleted(
+    local.recentlyDeleted,
+    Array.isArray(remote.recentlyDeleted) ? remote.recentlyDeleted : [],
+    tombstones
+  );
+
+  const maxStaffId = staffProfiles.reduce((max, s) => (s.id > max ? s.id : max), 0);
+
+  return {
+    version: 2,
+    staffProfiles,
+    earningsRoster,
+    dailyEarnings: earningsMerged.values,
+    dailyEarningsUpdatedAt: earningsMerged.timestamps,
+    dailyIncentives: incentivesMerged.values,
+    dailyIncentivesUpdatedAt: incentivesMerged.timestamps,
+    attendanceRoster,
+    dailyAttendance,
+    salaryPayouts,
+    oldEmployees,
+    recentlyDeleted,
+    tombstones,
+    idSequenceCounter: Math.max(
+      local.idSequenceCounter || 0,
+      typeof remote.idSequenceCounter === 'number' ? remote.idSequenceCounter : 0,
+      maxStaffId
+    ),
+    settings: {
+      ...local.settings,
+      lastSyncedAt: new Date().toISOString(),
+    },
+  };
+}

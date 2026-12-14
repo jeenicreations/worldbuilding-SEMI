@@ -35,6 +35,7 @@ interface StaffAttendanceViewProps {
   onResignAttendance: (staffId: number) => void;
   onOpenStatement: (staff: StaffProfile) => void;
   onOpenStaffProfile: (staffId: number) => void;
+  onDownloadPdf: (isoDate: string) => void;
 }
 
 interface ZoomPhotoState {
@@ -59,6 +60,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
   onResignAttendance,
   onOpenStatement,
   onOpenStaffProfile,
+  onDownloadPdf,
 }) => {
   const [search, setSearch] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -202,6 +204,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
         loggedDates={loggedDates}
         dotColorClass="bg-amber-500"
         accentLabel="Attendance Logged"
+        onDownloadPdf={onDownloadPdf}
       />
 
       {/* Toolbar */}
@@ -317,6 +320,9 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-semibold tabular-nums">
                           Absent: {mAbsent}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold tabular-nums">
+                          Total: {mPresent + mHalf * 0.5}d
                         </span>
                       </div>
                     </div>

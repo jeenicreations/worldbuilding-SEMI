@@ -41,6 +41,7 @@ interface DailyEarningsViewProps {
   onOpenTakeSalary: (emp: EarningsEmployee) => void;
   onOpenStatement: (emp: EarningsEmployee) => void;
   onOpenStaffProfile: (staffId: number) => void;
+  onDownloadPdf: (isoDate: string) => void;
 }
 
 export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
@@ -62,6 +63,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
   onOpenTakeSalary,
   onOpenStatement,
   onOpenStaffProfile,
+  onDownloadPdf,
 }) => {
   const [search, setSearch] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -295,6 +297,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
         loggedDates={loggedDates}
         dotColorClass="bg-emerald-500"
         accentLabel="Earnings Logged"
+        onDownloadPdf={onDownloadPdf}
       />
 
       {/* Toolbar: Search + Add Employee */}
@@ -408,6 +411,7 @@ export const DailyEarningsView: React.FC<DailyEarningsViewProps> = ({
                           </span>
                           <input
                             type="number"
+                            inputMode="decimal"
                             min={0}
                             step={1}
                             value={dateEarning === 0 ? '' : dateEarning}

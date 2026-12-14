@@ -22,56 +22,49 @@ import {
   formatISTTimeOnly,
   getISTHour24,
 } from '../utils/calendar2026';
+import {
+  mergeStoresByUpdatedAt,
+  normalizeDailyAttendanceMap,
+} from '../utils/cloudMerge';
 import { assignUniqueEmployeeColor } from '../utils/colors';
 import { formatEmployeeDisplayName } from '../utils/format';
-import { buildGoogleSheetsPayload, pushToGoogleSheets } from '../utils/googleSheets';
+import {
+  DEFAULT_GAS_WEB_APP_URL,
+  fetchCloudStateFromSheets,
+  pushFullStateToSheets,
+} from '../utils/googleSheets';
 
-export const STORAGE_KEY = 'wb_payments_2026_v1';
+export const STORAGE_KEY = 'wb_payments_2026_v2';
+const LEGACY_STORAGE_KEY = 'wb_payments_2026_v1';
 export const ADMIN_DELETE_PASSWORD = '7989736006';
 
 const DEFAULT_STORE: AppDataStore = {
-  version: 1,
+  version: 2,
   staffProfiles: [],
   earningsRoster: [],
   dailyEarnings: {},
+  dailyEarningsUpdatedAt: {},
   dailyIncentives: {},
+  dailyIncentivesUpdatedAt: {},
   attendanceRoster: [],
   dailyAttendance: {},
   salaryPayouts: [],
   oldEmployees: [],
   recentlyDeleted: [],
+  tombstones: {},
   idSequenceCounter: 0,
   settings: {
-    googleSheetsUrl: '',
+    googleSheetsUrl: DEFAULT_GAS_WEB_APP_URL,
     sheetTitle: 'WORLDBUILDING PAYMENTS - 2026 Earnings',
     lastSyncedAt: null,
     autoSyncEnabled: true,
   },
 };
 
-function normalizeDailyAttendanceMap(
-  raw: unknown
-): Record<string, Record<string, AttendanceRecord>> {
-  if (!raw || typeof raw !== 'object') return {};
-  const result: Record<string, Record<string, AttendanceRecord>> = {};
-  for (const [staffId, dateMap] of Object.entries(raw as Record<string, unknown>)) {
-    if (!dateMap || typeof dateMap !== 'object') continue;
-    const cleanDates: Record<string, AttendanceRecord> = {};
-    for (const [isoDate, val] of Object.entries(dateMap as Record<string, unknown>)) {
-      if (typeof val === 'string') {
-        cleanDates[isoDate] = { status: val as AttendanceStatus };
-      } else if (val && typeof val === 'object' && 'status' in val) {
-        cleanDates[isoDate] = val as AttendanceRecord;
-      }
-    }
-    result[staffId] = cleanDates;
-  }
-  return result;
-}
-
 function loadInitialStore(): AppDataStore {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return DEFAULT_STORE;
     const parsed = JSON.parse(raw) as Partial<AppDataStore>;
     const maxStaffId = (parsed.staffProfiles || []).reduce(
@@ -79,22 +72,31 @@ function loadInitialStore(): AppDataStore {
       0
     );
     return {
-      version: 1,
+      version: 2,
       staffProfiles: Array.isArray(parsed.staffProfiles) ? parsed.staffProfiles : [],
       earningsRoster: Array.isArray(parsed.earningsRoster) ? parsed.earningsRoster : [],
       dailyEarnings: parsed.dailyEarnings && typeof parsed.dailyEarnings === 'object' ? parsed.dailyEarnings : {},
+      dailyEarningsUpdatedAt:
+        parsed.dailyEarningsUpdatedAt && typeof parsed.dailyEarningsUpdatedAt === 'object'
+          ? parsed.dailyEarningsUpdatedAt
+          : {},
       dailyIncentives: parsed.dailyIncentives && typeof parsed.dailyIncentives === 'object' ? parsed.dailyIncentives : {},
+      dailyIncentivesUpdatedAt:
+        parsed.dailyIncentivesUpdatedAt && typeof parsed.dailyIncentivesUpdatedAt === 'object'
+          ? parsed.dailyIncentivesUpdatedAt
+          : {},
       attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
       dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
       salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
       oldEmployees: Array.isArray(parsed.oldEmployees) ? parsed.oldEmployees : [],
       recentlyDeleted: Array.isArray(parsed.recentlyDeleted) ? parsed.recentlyDeleted : [],
+      tombstones: parsed.tombstones && typeof parsed.tombstones === 'object' ? parsed.tombstones : {},
       idSequenceCounter: Math.max(
         typeof parsed.idSequenceCounter === 'number' ? parsed.idSequenceCounter : 0,
         maxStaffId
       ),
       settings: {
-        googleSheetsUrl: parsed.settings?.googleSheetsUrl || '',
+        googleSheetsUrl: parsed.settings?.googleSheetsUrl || DEFAULT_GAS_WEB_APP_URL,
         sheetTitle: parsed.settings?.sheetTitle || 'WORLDBUILDING PAYMENTS - 2026 Earnings',
         lastSyncedAt: parsed.settings?.lastSyncedAt || null,
         autoSyncEnabled: parsed.settings?.autoSyncEnabled ?? true,
@@ -139,19 +141,43 @@ function storeHasDomainData(s: AppDataStore): boolean {
   );
 }
 
+function getDomainFingerprint(s: AppDataStore): string {
+  return JSON.stringify({
+    staffProfiles: s.staffProfiles,
+    earningsRoster: s.earningsRoster,
+    dailyEarnings: s.dailyEarnings,
+    dailyIncentives: s.dailyIncentives,
+    attendanceRoster: s.attendanceRoster,
+    dailyAttendance: s.dailyAttendance,
+    salaryPayouts: s.salaryPayouts,
+    oldEmployees: s.oldEmployees,
+    recentlyDeleted: s.recentlyDeleted,
+    tombstones: s.tombstones || {},
+    idSequenceCounter: s.idSequenceCounter,
+  });
+}
+
 export function useAppStore() {
   const [store, setStore] = useState<AppDataStore>(() => loadInitialStore());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     loadInitialStore().settings.googleSheetsUrl ? 'idle' : 'not-configured'
   );
   const [syncMessage, setSyncMessage] = useState<string>('');
+  const [cloudHydrated, setCloudHydrated] = useState<boolean>(false);
   const [dbSyncStatus, setDbSyncStatus] = useState<DbSyncStatus>('checking');
   const [dbSyncMessage, setDbSyncMessage] = useState<string>('');
   const syncTimerRef = useRef<number | null>(null);
   const dbTimerRef = useRef<number | null>(null);
-  const isFirstRenderRef = useRef(true);
+  const storeRef = useRef<AppDataStore>(store);
   const dbReadyRef = useRef(false);
   const skipNextDbPushRef = useRef(false);
+  const sheetsReadyRef = useRef(false);
+  const skipNextSheetsPushRef = useRef(false);
+  const hasPendingSheetsEditRef = useRef(false);
+
+  useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
 
   // Instantaneous localStorage persistence on every state change
   useEffect(() => {
@@ -285,10 +311,101 @@ export function useAppStore() {
     return { ok: false, message: msg };
   }, []);
 
-  // 800ms debounced Google Sheets background sync on data changes
+  // Initial Two-Way Google Sheets Cloud Hydration (GET ?action=FETCH_ALL)
   useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
+    let cancelled = false;
+    const url = storeRef.current.settings.googleSheetsUrl.trim();
+    if (!url) {
+      sheetsReadyRef.current = true;
+      setCloudHydrated(true);
+      setSyncStatus('not-configured');
+      return;
+    }
+
+    (async () => {
+      setSyncStatus('syncing');
+      const res = await fetchCloudStateFromSheets(url);
+      if (cancelled) return;
+
+      if (res.ok && res.hasCloudData && res.state) {
+        const merged = mergeStoresByUpdatedAt(storeRef.current, res.state);
+        if (getDomainFingerprint(merged) !== getDomainFingerprint(storeRef.current)) {
+          skipNextSheetsPushRef.current = true;
+          skipNextDbPushRef.current = true;
+          setStore(merged);
+          // If local had concurrent additions not yet in cloud, push the merged snapshot back
+          if (getDomainFingerprint(merged) !== getDomainFingerprint(mergeStoresByUpdatedAt({ ...DEFAULT_STORE, settings: storeRef.current.settings }, res.state))) {
+            void pushFullStateToSheets(url, merged, 'SYNC_FULL_STATE');
+          }
+        }
+        setSyncStatus('synced');
+        setSyncMessage('Live Cloud Synced ✓');
+      } else if (res.ok && !res.hasCloudData) {
+        if (storeHasDomainData(storeRef.current)) {
+          const pushRes = await pushFullStateToSheets(url, storeRef.current, 'SYNC_FULL_STATE');
+          if (!cancelled) {
+            setSyncStatus(pushRes.ok ? 'synced' : 'error');
+            setSyncMessage(pushRes.message);
+          }
+        } else {
+          setSyncStatus('synced');
+          setSyncMessage('Google Sheet connected (ready)');
+        }
+      } else {
+        setSyncStatus('error');
+        setSyncMessage(res.message);
+      }
+
+      sheetsReadyRef.current = true;
+      setCloudHydrated(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Live Cross-Device Polling (every 5 seconds + window focus / visibilitychange)
+  useEffect(() => {
+    const url = store.settings.googleSheetsUrl.trim();
+    if (!url) return;
+
+    const pollCloud = async () => {
+      if (!sheetsReadyRef.current || hasPendingSheetsEditRef.current) return;
+      if (document.visibilityState === 'hidden') return;
+
+      const res = await fetchCloudStateFromSheets(url);
+      if (res.ok && res.hasCloudData && res.state && !hasPendingSheetsEditRef.current) {
+        const merged = mergeStoresByUpdatedAt(storeRef.current, res.state);
+        if (getDomainFingerprint(merged) !== getDomainFingerprint(storeRef.current)) {
+          skipNextSheetsPushRef.current = true;
+          skipNextDbPushRef.current = true;
+          setStore(merged);
+        }
+        setSyncStatus('synced');
+        setSyncMessage('Live Cloud Synced ✓');
+      }
+    };
+
+    const intervalId = window.setInterval(pollCloud, 5000);
+    const handleFocus = () => {
+      void pollCloud();
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [store.settings.googleSheetsUrl]);
+
+  // Fast 250ms coalesced Google Sheets push on local edits
+  useEffect(() => {
+    if (!sheetsReadyRef.current) return;
+    if (skipNextSheetsPushRef.current) {
+      skipNextSheetsPushRef.current = false;
       return;
     }
 
@@ -301,18 +418,20 @@ export function useAppStore() {
       return;
     }
 
+    hasPendingSheetsEditRef.current = true;
     if (syncTimerRef.current) {
       window.clearTimeout(syncTimerRef.current);
     }
 
     setSyncStatus('syncing');
     syncTimerRef.current = window.setTimeout(async () => {
-      const payload = buildGoogleSheetsPayload(store);
-      const result = await pushToGoogleSheets(url, payload);
+      const result = await pushFullStateToSheets(url, storeRef.current, 'SYNC_FULL_STATE');
+      hasPendingSheetsEditRef.current = false;
       if (result.ok) {
         const nowIso = new Date().toISOString();
         setSyncStatus('synced');
-        setSyncMessage(result.message);
+        setSyncMessage('Live Cloud Synced ✓');
+        skipNextSheetsPushRef.current = true;
         setStore((prev) => ({
           ...prev,
           settings: { ...prev.settings, lastSyncedAt: nowIso },
@@ -321,14 +440,13 @@ export function useAppStore() {
         setSyncStatus('error');
         setSyncMessage(result.message);
       }
-    }, 800);
+    }, 250);
 
     return () => {
       if (syncTimerRef.current) {
         window.clearTimeout(syncTimerRef.current);
       }
     };
-    // Only trigger auto-sync when actual domain data or URL changes (not lastSyncedAt itself)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     store.staffProfiles,
@@ -340,45 +458,97 @@ export function useAppStore() {
     store.salaryPayouts,
     store.oldEmployees,
     store.recentlyDeleted,
+    store.tombstones,
+    store.idSequenceCounter,
     store.settings.googleSheetsUrl,
     store.settings.autoSyncEnabled,
   ]);
 
   const syncNow = useCallback(
     async (testOnly = false): Promise<{ ok: boolean; message: string }> => {
-      const url = store.settings.googleSheetsUrl.trim();
+      const url = storeRef.current.settings.googleSheetsUrl.trim();
       if (!url) {
         setSyncStatus('not-configured');
         return { ok: false, message: 'Please enter your Google Apps Script Web App URL first.' };
       }
       setSyncStatus('syncing');
-      const payload = testOnly
-        ? {
-            action: 'test_connection' as const,
-            sheetTitle: store.settings.sheetTitle,
-            syncedAt: new Date().toISOString(),
-          }
-        : buildGoogleSheetsPayload(store);
 
-      const res = await pushToGoogleSheets(url, payload);
-      if (res.ok) {
+      const fetchRes = await fetchCloudStateFromSheets(url);
+      if (!fetchRes.ok) {
+        if (testOnly) {
+          setSyncStatus('error');
+          setSyncMessage(fetchRes.message);
+          return { ok: false, message: fetchRes.message };
+        }
+        // Fallback push if GET failed transiently
+        const pushOnlyRes = await pushFullStateToSheets(url, storeRef.current, 'SYNC_FULL_STATE');
+        hasPendingSheetsEditRef.current = false;
+        setSyncStatus(pushOnlyRes.ok ? 'synced' : 'error');
+        setSyncMessage(pushOnlyRes.message);
+        return pushOnlyRes;
+      }
+
+      const merged =
+        fetchRes.hasCloudData && fetchRes.state
+          ? mergeStoresByUpdatedAt(storeRef.current, fetchRes.state)
+          : storeRef.current;
+
+      if (getDomainFingerprint(merged) !== getDomainFingerprint(storeRef.current)) {
+        skipNextSheetsPushRef.current = true;
+        skipNextDbPushRef.current = true;
+        setStore(merged);
+      }
+
+      if (testOnly) {
+        setSyncStatus('synced');
+        setSyncMessage('Live Cloud Synced ✓');
+        return { ok: true, message: fetchRes.message };
+      }
+
+      const pushRes = await pushFullStateToSheets(url, merged, 'SYNC_FULL_STATE');
+      hasPendingSheetsEditRef.current = false;
+      if (pushRes.ok) {
         const nowIso = new Date().toISOString();
         setSyncStatus('synced');
-        setSyncMessage(res.message);
-        if (!testOnly) {
-          setStore((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, lastSyncedAt: nowIso },
-          }));
-        }
-      } else {
-        setSyncStatus('error');
-        setSyncMessage(res.message);
+        setSyncMessage('Live Cloud Synced ✓');
+        skipNextSheetsPushRef.current = true;
+        setStore((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, lastSyncedAt: nowIso },
+        }));
+        return { ok: true, message: 'Two-way sync complete (Mobile ↔ Google Sheets ↔ Laptop) ✓' };
       }
-      return res;
+      setSyncStatus('error');
+      setSyncMessage(pushRes.message);
+      return pushRes;
     },
-    [store]
+    []
   );
+
+  const pushSheetsFullNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const url = storeRef.current.settings.googleSheetsUrl.trim();
+    if (!url) {
+      setSyncStatus('not-configured');
+      return { ok: false, message: 'Please enter your Google Apps Script Web App URL first.' };
+    }
+    setSyncStatus('syncing');
+    const res = await pushFullStateToSheets(url, storeRef.current, 'SYNC_FULL_STATE');
+    hasPendingSheetsEditRef.current = false;
+    if (res.ok) {
+      const nowIso = new Date().toISOString();
+      setSyncStatus('synced');
+      setSyncMessage(res.message);
+      skipNextSheetsPushRef.current = true;
+      setStore((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, lastSyncedAt: nowIso },
+      }));
+    } else {
+      setSyncStatus('error');
+      setSyncMessage(res.message);
+    }
+    return res;
+  }, []);
 
   // ---------------- STAFF PERSONAL DETAILS (MASTER HR) ----------------
   const addStaffProfile = useCallback(
@@ -407,9 +577,15 @@ export function useAppStore() {
       };
 
       setStore((prev) => {
+        const now = Date.now();
         const safeId = prev.idSequenceCounter + 1;
         const safeColor = assignUniqueEmployeeColor(collectAllUsedColors(prev));
-        const created: StaffProfile = { ...newStaff, id: safeId, colorHex: safeColor };
+        const created: StaffProfile = {
+          ...newStaff,
+          id: safeId,
+          colorHex: safeColor,
+          updatedAt: now,
+        };
         return {
           ...prev,
           idSequenceCounter: safeId,
@@ -437,9 +613,12 @@ export function useAppStore() {
         }
       }
 
+      const now = Date.now();
       setStore((prev) => ({
         ...prev,
-        staffProfiles: prev.staffProfiles.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+        staffProfiles: prev.staffProfiles.map((s) =>
+          s.id === id ? { ...s, ...updates, updatedAt: now } : s
+        ),
       }));
       return { ok: true };
     },
@@ -447,22 +626,26 @@ export function useAppStore() {
   );
 
   const deleteStaffProfile = useCallback((id: number) => {
+    const now = Date.now();
     setStore((prev) => {
       const target = prev.staffProfiles.find((s) => s.id === id);
       if (!target) return prev;
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Staff Profile',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: target.joiningDate,
         label: `ID #${target.id} — ${formatEmployeeDisplayName(target.fullName, target.nickname)}`,
         originalData: { staff: target },
+        updatedAt: now,
+        targetKey: `staff:${id}`,
       };
       // Strictly never decrement idSequenceCounter so ID # never repeats
       return {
         ...prev,
         staffProfiles: prev.staffProfiles.filter((s) => s.id !== id),
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`staff:${id}`]: now },
       };
     });
   }, []);
@@ -497,6 +680,7 @@ export function useAppStore() {
           ? linkedStaff.colorHex
           : assignUniqueEmployeeColor(collectAllUsedColors(prev));
 
+        const now = Date.now();
         const entry: EarningsEmployee = {
           id: makeUid('er'),
           fullName: input.fullName.trim(),
@@ -505,7 +689,8 @@ export function useAppStore() {
           phone: (input.phone ?? linkedStaff?.phone ?? '').trim(),
           colorHex,
           status: 'active',
-          createdAt: new Date().toISOString(),
+          createdAt: new Date(now).toISOString(),
+          updatedAt: now,
         };
 
         return {
@@ -538,6 +723,7 @@ export function useAppStore() {
       }
 
       setStore((prev) => {
+        const now = Date.now();
         const staff =
           staffId !== null ? prev.staffProfiles.find((s) => s.id === staffId) : undefined;
         return {
@@ -549,6 +735,7 @@ export function useAppStore() {
                   staffId,
                   colorHex: staff ? staff.colorHex : e.colorHex,
                   phone: staff && !e.phone ? staff.phone : e.phone,
+                  updatedAt: now,
                 }
               : e
           ),
@@ -562,12 +749,18 @@ export function useAppStore() {
   // Zero-click auto-save for Daily Earnings
   const setDailyEarning = useCallback((employeeId: string, isoDate: string, rawValue: number) => {
     const cleanAmount = Number.isFinite(rawValue) && rawValue > 0 ? Math.round(rawValue) : 0;
+    const now = Date.now();
     setStore((prev) => {
       const empMap = { ...(prev.dailyEarnings[employeeId] || {}) };
+      const tsMap = { ...(prev.dailyEarningsUpdatedAt?.[employeeId] || {}) };
+      const nextTombstones = { ...(prev.tombstones || {}) };
       if (cleanAmount <= 0) {
         delete empMap[isoDate];
+        delete tsMap[isoDate];
+        nextTombstones[`earning:${employeeId}:${isoDate}`] = now;
       } else {
         empMap[isoDate] = cleanAmount;
+        tsMap[isoDate] = now;
       }
       return {
         ...prev,
@@ -575,34 +768,49 @@ export function useAppStore() {
           ...prev.dailyEarnings,
           [employeeId]: empMap,
         },
+        dailyEarningsUpdatedAt: {
+          ...(prev.dailyEarningsUpdatedAt || {}),
+          [employeeId]: tsMap,
+        },
+        tombstones: nextTombstones,
       };
     });
   }, []);
 
   const deleteDailyEarning = useCallback((employeeId: string, isoDate: string) => {
+    const now = Date.now();
     setStore((prev) => {
       const amount = prev.dailyEarnings[employeeId]?.[isoDate] || 0;
       if (amount <= 0) return prev;
       const emp = prev.earningsRoster.find((e) => e.id === employeeId);
       const empMap = { ...(prev.dailyEarnings[employeeId] || {}) };
+      const tsMap = { ...(prev.dailyEarningsUpdatedAt?.[employeeId] || {}) };
       delete empMap[isoDate];
+      delete tsMap[isoDate];
 
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Daily Earning',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: isoDate,
         label: emp
           ? `${formatEmployeeDisplayName(emp.fullName, emp.nickname)} — Daily Earning`
           : `Employee ${employeeId} — Daily Earning`,
         amount,
         originalData: { employeeId, isoDate, amount },
+        updatedAt: now,
+        targetKey: `earning:${employeeId}:${isoDate}`,
       };
 
       return {
         ...prev,
         dailyEarnings: { ...prev.dailyEarnings, [employeeId]: empMap },
+        dailyEarningsUpdatedAt: {
+          ...(prev.dailyEarningsUpdatedAt || {}),
+          [employeeId]: tsMap,
+        },
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`earning:${employeeId}:${isoDate}`]: now },
       };
     });
   }, []);
@@ -610,12 +818,18 @@ export function useAppStore() {
   // Zero-click auto-save for Daily Incentives
   const setDailyIncentive = useCallback((employeeId: string, isoDate: string, rawValue: number) => {
     const cleanAmount = Number.isFinite(rawValue) && rawValue > 0 ? Math.round(rawValue) : 0;
+    const now = Date.now();
     setStore((prev) => {
       const empMap = { ...(prev.dailyIncentives[employeeId] || {}) };
+      const tsMap = { ...(prev.dailyIncentivesUpdatedAt?.[employeeId] || {}) };
+      const nextTombstones = { ...(prev.tombstones || {}) };
       if (cleanAmount <= 0) {
         delete empMap[isoDate];
+        delete tsMap[isoDate];
+        nextTombstones[`incentive:${employeeId}:${isoDate}`] = now;
       } else {
         empMap[isoDate] = cleanAmount;
+        tsMap[isoDate] = now;
       }
       return {
         ...prev,
@@ -623,39 +837,55 @@ export function useAppStore() {
           ...prev.dailyIncentives,
           [employeeId]: empMap,
         },
+        dailyIncentivesUpdatedAt: {
+          ...(prev.dailyIncentivesUpdatedAt || {}),
+          [employeeId]: tsMap,
+        },
+        tombstones: nextTombstones,
       };
     });
   }, []);
 
   const deleteDailyIncentive = useCallback((employeeId: string, isoDate: string) => {
+    const now = Date.now();
     setStore((prev) => {
       const amount = prev.dailyIncentives[employeeId]?.[isoDate] || 0;
       if (amount <= 0) return prev;
       const emp = prev.earningsRoster.find((e) => e.id === employeeId);
       const empMap = { ...(prev.dailyIncentives[employeeId] || {}) };
+      const tsMap = { ...(prev.dailyIncentivesUpdatedAt?.[employeeId] || {}) };
       delete empMap[isoDate];
+      delete tsMap[isoDate];
 
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Daily Incentive',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: isoDate,
         label: emp
           ? `${formatEmployeeDisplayName(emp.fullName, emp.nickname)} — Daily Incentive`
           : `Employee ${employeeId} — Daily Incentive`,
         amount,
         originalData: { employeeId, isoDate, amount },
+        updatedAt: now,
+        targetKey: `incentive:${employeeId}:${isoDate}`,
       };
 
       return {
         ...prev,
         dailyIncentives: { ...prev.dailyIncentives, [employeeId]: empMap },
+        dailyIncentivesUpdatedAt: {
+          ...(prev.dailyIncentivesUpdatedAt || {}),
+          [employeeId]: tsMap,
+        },
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`incentive:${employeeId}:${isoDate}`]: now },
       };
     });
   }, []);
 
   const deleteEarningsEmployee = useCallback((employeeId: string) => {
+    const now = Date.now();
     setStore((prev) => {
       const emp = prev.earningsRoster.find((e) => e.id === employeeId);
       if (!emp) return prev;
@@ -671,24 +901,38 @@ export function useAppStore() {
       delete nextEarnings[employeeId];
       const nextIncentives = { ...prev.dailyIncentives };
       delete nextIncentives[employeeId];
+      const nextEarnTs = { ...(prev.dailyEarningsUpdatedAt || {}) };
+      delete nextEarnTs[employeeId];
+      const nextIncTs = { ...(prev.dailyIncentivesUpdatedAt || {}) };
+      delete nextIncTs[employeeId];
+
+      const nextTombstones = { ...(prev.tombstones || {}), [`emp:${employeeId}`]: now };
+      for (const dt of Object.keys(earningsMap)) nextTombstones[`earning:${employeeId}:${dt}`] = now;
+      for (const dt of Object.keys(incentivesMap)) nextTombstones[`incentive:${employeeId}:${dt}`] = now;
+      for (const p of payouts) nextTombstones[`payout:${p.id}`] = now;
 
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Earnings Employee',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: emp.createdAt.slice(0, 10),
         label: `${emp.staffId ? `ID #${emp.staffId} • ` : ''}${formatEmployeeDisplayName(emp.fullName, emp.nickname)}`,
         amount: totalE + totalI,
         originalData: { emp, earningsMap, incentivesMap, payouts },
+        updatedAt: now,
+        targetKey: `emp:${employeeId}`,
       };
 
       return {
         ...prev,
         earningsRoster: prev.earningsRoster.filter((e) => e.id !== employeeId),
         dailyEarnings: nextEarnings,
+        dailyEarningsUpdatedAt: nextEarnTs,
         dailyIncentives: nextIncentives,
+        dailyIncentivesUpdatedAt: nextIncTs,
         salaryPayouts: prev.salaryPayouts.filter((p) => p.employeeId !== employeeId),
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: nextTombstones,
       };
     });
   }, []);
@@ -701,6 +945,7 @@ export function useAppStore() {
       alsoResignLinked = true
     ) => {
       const resignedMonth = resignedDate.slice(0, 7);
+      const now = Date.now();
 
       setStore((prev) => {
         let nextStaffProfiles = [...prev.staffProfiles];
@@ -717,7 +962,9 @@ export function useAppStore() {
             .reduce((a, p) => a + p.amount, 0);
 
           nextEarningsRoster = nextEarningsRoster.map((e) =>
-            e.id === emp.id ? { ...e, status: 'resigned', resignedDate, resignedMonth } : e
+            e.id === emp.id
+              ? { ...e, status: 'resigned', resignedDate, resignedMonth, updatedAt: now }
+              : e
           );
 
           if (!prev.oldEmployees.some((o) => o.source === 'earnings' && o.employeeId === emp.id)) {
@@ -731,6 +978,7 @@ export function useAppStore() {
               colorHex: emp.colorHex,
               resignedDate,
               resignedMonth,
+              updatedAt: now,
               finalTotals: {
                 earnings2026,
                 incentives2026,
@@ -756,7 +1004,9 @@ export function useAppStore() {
           );
 
           nextAttendanceRoster = nextAttendanceRoster.map((a) =>
-            a.staffId === staffId ? { ...a, status: 'resigned', resignedDate, resignedMonth } : a
+            a.staffId === staffId
+              ? { ...a, status: 'resigned', resignedDate, resignedMonth, updatedAt: now }
+              : a
           );
 
           if (
@@ -773,6 +1023,7 @@ export function useAppStore() {
               colorHex: staff.colorHex,
               resignedDate,
               resignedMonth,
+              updatedAt: now,
               finalTotals: {
                 earnings2026: 0,
                 incentives2026: 0,
@@ -789,7 +1040,9 @@ export function useAppStore() {
           const staff = prev.staffProfiles.find((s) => s.id === staffId);
           if (!staff) return;
           nextStaffProfiles = nextStaffProfiles.map((s) =>
-            s.id === staffId ? { ...s, status: 'resigned', resignedDate, resignedMonth } : s
+            s.id === staffId
+              ? { ...s, status: 'resigned', resignedDate, resignedMonth, updatedAt: now }
+              : s
           );
           if (!prev.oldEmployees.some((o) => o.source === 'staff' && o.staffId === staffId)) {
             newArchives.push({
@@ -802,6 +1055,7 @@ export function useAppStore() {
               colorHex: staff.colorHex,
               resignedDate,
               resignedMonth,
+              updatedAt: now,
               finalTotals: {
                 earnings2026: 0,
                 incentives2026: 0,
@@ -871,11 +1125,12 @@ export function useAppStore() {
         };
       }
 
+      const now = Date.now();
       setStore((prev) => ({
         ...prev,
         attendanceRoster: [
-          ...prev.attendanceRoster,
-          { staffId, addedAt: new Date().toISOString(), status: 'active' },
+          ...prev.attendanceRoster.filter((a) => a.staffId !== staffId),
+          { staffId, addedAt: new Date(now).toISOString(), status: 'active', updatedAt: now },
         ],
       }));
       return { ok: true };
@@ -910,6 +1165,7 @@ export function useAppStore() {
           checkInPhoto: photoDataUrl,
           checkInTimestamp,
           totalDuration,
+          updatedAt: Date.now(),
         };
 
         return {
@@ -950,6 +1206,7 @@ export function useAppStore() {
           checkOutPhoto: photoDataUrl,
           checkOutTimestamp,
           totalDuration: existing?.checkInTimestamp ? dur.label : '—',
+          updatedAt: Date.now(),
         };
 
         return {
@@ -969,13 +1226,14 @@ export function useAppStore() {
 
   const markAbsentAttendance = useCallback((staffId: number, isoDate: string) => {
     const key = String(staffId);
+    const now = Date.now();
     setStore((prev) => ({
       ...prev,
       dailyAttendance: {
         ...prev.dailyAttendance,
         [key]: {
           ...(prev.dailyAttendance[key] || {}),
-          [isoDate]: { status: 'Absent' },
+          [isoDate]: { status: 'Absent', updatedAt: now },
         },
       },
     }));
@@ -983,6 +1241,7 @@ export function useAppStore() {
 
   const deleteDailyAttendanceMark = useCallback((staffId: number, isoDate: string) => {
     const key = String(staffId);
+    const now = Date.now();
     setStore((prev) => {
       const record = prev.dailyAttendance[key]?.[isoDate];
       if (!record) return prev;
@@ -993,24 +1252,28 @@ export function useAppStore() {
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Attendance Mark',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: isoDate,
         label: staff
           ? `ID #${staff.id} ${formatEmployeeDisplayName(staff.fullName, staff.nickname)} — "${record.status}"${record.checkInTime ? ` (In: ${record.checkInTime})` : ''}`
           : `Staff #${staffId} — "${record.status}"`,
         originalData: { staffId, isoDate, record },
+        updatedAt: now,
+        targetKey: `attendance:${staffId}:${isoDate}`,
       };
 
       return {
         ...prev,
         dailyAttendance: { ...prev.dailyAttendance, [key]: nextMap },
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`attendance:${staffId}:${isoDate}`]: now },
       };
     });
   }, []);
 
   const deleteAttendanceRosterEntry = useCallback((staffId: number) => {
     const key = String(staffId);
+    const now = Date.now();
     setStore((prev) => {
       const entry = prev.attendanceRoster.find((a) => a.staffId === staffId);
       if (!entry) return prev;
@@ -1019,15 +1282,20 @@ export function useAppStore() {
       const nextDaily = { ...prev.dailyAttendance };
       delete nextDaily[key];
 
+      const nextTombstones = { ...(prev.tombstones || {}), [`attRoster:${staffId}`]: now };
+      for (const dt of Object.keys(attendanceMap)) nextTombstones[`attendance:${staffId}:${dt}`] = now;
+
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Attendance Roster Entry',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: entry.addedAt.slice(0, 10),
         label: staff
           ? `ID #${staff.id} ${formatEmployeeDisplayName(staff.fullName, staff.nickname)} — Attendance Roster`
           : `Staff #${staffId} — Attendance Roster`,
         originalData: { entry, attendanceMap },
+        updatedAt: now,
+        targetKey: `attRoster:${staffId}`,
       };
 
       return {
@@ -1035,6 +1303,7 @@ export function useAppStore() {
         attendanceRoster: prev.attendanceRoster.filter((a) => a.staffId !== staffId),
         dailyAttendance: nextDaily,
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: nextTombstones,
       };
     });
   }, []);
@@ -1042,13 +1311,15 @@ export function useAppStore() {
   // ---------------- SALARY TAKEN / PAYOUTS ----------------
   const addSalaryPayout = useCallback(
     (input: { employeeId: string; date: string; amount: number; note: string }) => {
+      const now = Date.now();
       const payout: SalaryPayout = {
         id: makeUid('pay'),
         employeeId: input.employeeId,
         date: input.date,
         amount: Math.round(input.amount),
         note: input.note.trim(),
-        timestamp: new Date().toISOString(),
+        timestamp: new Date(now).toISOString(),
+        updatedAt: now,
       };
       setStore((prev) => ({
         ...prev,
@@ -1061,6 +1332,7 @@ export function useAppStore() {
   );
 
   const deleteSalaryPayout = useCallback((payoutId: string) => {
+    const now = Date.now();
     setStore((prev) => {
       const target = prev.salaryPayouts.find((p) => p.id === payoutId);
       if (!target) return prev;
@@ -1068,33 +1340,38 @@ export function useAppStore() {
       const item: RecentlyDeletedItem = {
         deleteId: makeUid('del'),
         category: 'Salary Payout',
-        deletedAt: new Date().toISOString(),
+        deletedAt: new Date(now).toISOString(),
         recordDate: target.date,
         label: emp
           ? `${formatEmployeeDisplayName(emp.fullName, emp.nickname)} — Salary Payout${target.note ? ` (${target.note})` : ''}`
           : `Salary Payout (${target.employeeId})`,
         amount: target.amount,
         originalData: { payout: target },
+        updatedAt: now,
+        targetKey: `payout:${payoutId}`,
       };
 
       return {
         ...prev,
         salaryPayouts: prev.salaryPayouts.filter((p) => p.id !== payoutId),
         recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`payout:${payoutId}`]: now },
       };
     });
   }, []);
 
   // ---------------- RECENTLY DELETED RESTORE & PERMANENT ERASE ----------------
   const restoreDeletedItem = useCallback((deleteId: string) => {
+    const now = Date.now();
     setStore((prev) => {
       const item = prev.recentlyDeleted.find((d) => d.deleteId === deleteId);
       if (!item) return prev;
 
       const data = item.originalData;
-      let next = {
+      let next: AppDataStore = {
         ...prev,
         recentlyDeleted: prev.recentlyDeleted.filter((d) => d.deleteId !== deleteId),
+        tombstones: { ...(prev.tombstones || {}), [`trash:${deleteId}`]: now },
       };
 
       if (item.category === 'Daily Earning') {
@@ -1110,6 +1387,13 @@ export function useAppStore() {
             [employeeId]: {
               ...(next.dailyEarnings[employeeId] || {}),
               [isoDate]: amount,
+            },
+          },
+          dailyEarningsUpdatedAt: {
+            ...(next.dailyEarningsUpdatedAt || {}),
+            [employeeId]: {
+              ...(next.dailyEarningsUpdatedAt?.[employeeId] || {}),
+              [isoDate]: now,
             },
           },
         };
@@ -1128,6 +1412,13 @@ export function useAppStore() {
               [isoDate]: amount,
             },
           },
+          dailyIncentivesUpdatedAt: {
+            ...(next.dailyIncentivesUpdatedAt || {}),
+            [employeeId]: {
+              ...(next.dailyIncentivesUpdatedAt?.[employeeId] || {}),
+              [isoDate]: now,
+            },
+          },
         };
       } else if (item.category === 'Attendance Mark') {
         const { staffId, isoDate, record, status } = data as {
@@ -1136,7 +1427,10 @@ export function useAppStore() {
           record?: AttendanceRecord;
           status?: AttendanceStatus;
         };
-        const restoredRecord: AttendanceRecord = record || { status: status || 'Present' };
+        const restoredRecord: AttendanceRecord = {
+          ...(record || { status: status || 'Present' }),
+          updatedAt: now,
+        };
         const key = String(staffId);
         next = {
           ...next,
@@ -1150,7 +1444,8 @@ export function useAppStore() {
         };
       } else if (item.category === 'Salary Payout') {
         const { payout } = data as { payout: SalaryPayout };
-        const merged = [payout, ...next.salaryPayouts.filter((p) => p.id !== payout.id)].sort(
+        const restoredPayout: SalaryPayout = { ...payout, updatedAt: now };
+        const merged = [restoredPayout, ...next.salaryPayouts.filter((p) => p.id !== payout.id)].sort(
           (a, b) => b.date.localeCompare(a.date) || b.timestamp.localeCompare(a.timestamp)
         );
         next = { ...next, salaryPayouts: merged };
@@ -1161,14 +1456,32 @@ export function useAppStore() {
           incentivesMap: Record<string, number>;
           payouts: SalaryPayout[];
         };
+        const restoredEarnTs: Record<string, number> = {};
+        for (const dt of Object.keys(earningsMap || {})) restoredEarnTs[dt] = now;
+        const restoredIncTs: Record<string, number> = {};
+        for (const dt of Object.keys(incentivesMap || {})) restoredIncTs[dt] = now;
+
         next = {
           ...next,
-          earningsRoster: [...next.earningsRoster.filter((e) => e.id !== emp.id), emp],
+          earningsRoster: [
+            ...next.earningsRoster.filter((e) => e.id !== emp.id),
+            { ...emp, updatedAt: now },
+          ],
           dailyEarnings: { ...next.dailyEarnings, [emp.id]: earningsMap || {} },
+          dailyEarningsUpdatedAt: {
+            ...(next.dailyEarningsUpdatedAt || {}),
+            [emp.id]: restoredEarnTs,
+          },
           dailyIncentives: { ...next.dailyIncentives, [emp.id]: incentivesMap || {} },
+          dailyIncentivesUpdatedAt: {
+            ...(next.dailyIncentivesUpdatedAt || {}),
+            [emp.id]: restoredIncTs,
+          },
           salaryPayouts: [
             ...next.salaryPayouts,
-            ...(payouts || []).filter((p) => !next.salaryPayouts.some((x) => x.id === p.id)),
+            ...(payouts || [])
+              .filter((p) => !next.salaryPayouts.some((x) => x.id === p.id))
+              .map((p) => ({ ...p, updatedAt: now })),
           ].sort((a, b) => b.date.localeCompare(a.date)),
         };
       } else if (item.category === 'Staff Profile') {
@@ -1176,7 +1489,7 @@ export function useAppStore() {
         const filtered = next.staffProfiles.filter((s) => s.id !== staff.id);
         next = {
           ...next,
-          staffProfiles: [...filtered, staff].sort((a, b) => a.id - b.id),
+          staffProfiles: [...filtered, { ...staff, updatedAt: now }].sort((a, b) => a.id - b.id),
         };
       } else if (item.category === 'Attendance Roster Entry') {
         const { entry, attendanceMap } = data as {
@@ -1184,16 +1497,21 @@ export function useAppStore() {
           attendanceMap: Record<string, AttendanceRecord>;
         };
         const key = String(entry.staffId);
+        const normalizedMap = normalizeDailyAttendanceMap({ [key]: attendanceMap })[key] || {};
+        const stampedMap: Record<string, AttendanceRecord> = {};
+        for (const [dt, rec] of Object.entries(normalizedMap)) {
+          stampedMap[dt] = { ...rec, updatedAt: now };
+        }
         next = {
           ...next,
           attendanceRoster: [
             ...next.attendanceRoster.filter((a) => a.staffId !== entry.staffId),
-            entry,
+            { ...entry, updatedAt: now },
           ],
           dailyAttendance: {
             ...next.dailyAttendance,
             [key]: {
-              ...normalizeDailyAttendanceMap({ [key]: attendanceMap })[key],
+              ...stampedMap,
               ...(next.dailyAttendance[key] || {}),
             },
           },
@@ -1205,9 +1523,11 @@ export function useAppStore() {
   }, []);
 
   const permanentlyDeleteItem = useCallback((deleteId: string) => {
+    const now = Date.now();
     setStore((prev) => ({
       ...prev,
       recentlyDeleted: prev.recentlyDeleted.filter((d) => d.deleteId !== deleteId),
+      tombstones: { ...(prev.tombstones || {}), [`trash:${deleteId}`]: now },
     }));
   }, []);
 
@@ -1234,19 +1554,22 @@ export function useAppStore() {
         0
       );
       setStore({
-        version: 1,
+        version: 2,
         staffProfiles: parsed.staffProfiles || [],
         earningsRoster: Array.isArray(parsed.earningsRoster) ? parsed.earningsRoster : [],
         dailyEarnings: parsed.dailyEarnings || {},
+        dailyEarningsUpdatedAt: parsed.dailyEarningsUpdatedAt || {},
         dailyIncentives: parsed.dailyIncentives || {},
+        dailyIncentivesUpdatedAt: parsed.dailyIncentivesUpdatedAt || {},
         attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
         dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
         salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
         oldEmployees: Array.isArray(parsed.oldEmployees) ? parsed.oldEmployees : [],
         recentlyDeleted: Array.isArray(parsed.recentlyDeleted) ? parsed.recentlyDeleted : [],
+        tombstones: parsed.tombstones || {},
         idSequenceCounter: Math.max(parsed.idSequenceCounter || 0, maxStaffId),
         settings: {
-          googleSheetsUrl: parsed.settings?.googleSheetsUrl || '',
+          googleSheetsUrl: parsed.settings?.googleSheetsUrl || DEFAULT_GAS_WEB_APP_URL,
           sheetTitle: parsed.settings?.sheetTitle || 'WORLDBUILDING PAYMENTS - 2026 Earnings',
           lastSyncedAt: parsed.settings?.lastSyncedAt || null,
           autoSyncEnabled: parsed.settings?.autoSyncEnabled ?? true,
@@ -1277,7 +1600,9 @@ export function useAppStore() {
     earningsEmpById,
     syncStatus,
     syncMessage,
+    cloudHydrated,
     syncNow,
+    pushSheetsFullNow,
     dbSyncStatus,
     dbSyncMessage,
     syncDbNow,

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { FileCheck2, X } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { EmployeeStatementModal } from './components/EmployeeStatementModal';
 import { PasswordModal } from './components/PasswordModal';
@@ -15,8 +16,13 @@ import {
   SalaryPayout,
   StaffProfile,
 } from './types';
-import { getTodayIST2026 } from './utils/calendar2026';
+import {
+  getISTHourMinute,
+  getTodayIST2026,
+  getYesterdayIST2026,
+} from './utils/calendar2026';
 import { formatEmployeeDisplayName, formatINR } from './utils/format';
+import { downloadDailyPdfReport } from './utils/pdfReport';
 import { DailyEarningsView } from './views/DailyEarningsView';
 import { DailyIncentivesView } from './views/DailyIncentivesView';
 import { GoogleSheetsSettingsView } from './views/GoogleSheetsSettingsView';
@@ -43,6 +49,29 @@ interface ResignPromptState {
   hasLinked: boolean;
 }
 
+const PDF_DOWNLOADED_KEY = 'wb_downloaded_pdf_dates_2026_v1';
+
+function getDownloadedPdfDates(): string[] {
+  try {
+    const raw = localStorage.getItem(PDF_DOWNLOADED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function markPdfDateDownloaded(isoDate: string) {
+  const existing = new Set(getDownloadedPdfDates());
+  existing.add(isoDate);
+  try {
+    localStorage.setItem(PDF_DOWNLOADED_KEY, JSON.stringify(Array.from(existing)));
+  } catch {
+    // ignore quota issues
+  }
+}
+
 export default function App() {
   const {
     store,
@@ -50,7 +79,9 @@ export default function App() {
     earningsEmpById,
     syncStatus,
     syncMessage,
+    cloudHydrated,
     syncNow,
+    pushSheetsFullNow,
     dbSyncStatus,
     dbSyncMessage,
     syncDbNow,
@@ -83,6 +114,69 @@ export default function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('daily-earnings');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIST2026());
+  const [pdfToast, setPdfToast] = useState<string | null>(null);
+
+  const handleDownloadPdf = useCallback(
+    (isoDate: string) => {
+      downloadDailyPdfReport(store, isoDate);
+      markPdfDateDownloaded(isoDate);
+      setPdfToast(`Daily Report PDF (${isoDate}) downloaded ✓`);
+    },
+    [store]
+  );
+
+  // Next-Open Catch-Up Auto-Download for Yesterday's 24-Hour Report
+  useEffect(() => {
+    if (!cloudHydrated) return;
+    const todayIso = getTodayIST2026();
+    const yesterdayIso = getYesterdayIST2026();
+    const hasAnyRecords =
+      store.staffProfiles.length > 0 ||
+      store.earningsRoster.length > 0 ||
+      store.attendanceRoster.length > 0 ||
+      store.salaryPayouts.length > 0;
+
+    if (!hasAnyRecords || yesterdayIso >= todayIso) return;
+
+    const downloaded = new Set(getDownloadedPdfDates());
+    if (!downloaded.has(yesterdayIso)) {
+      downloadDailyPdfReport(store, yesterdayIso);
+      markPdfDateDownloaded(yesterdayIso);
+      setPdfToast("Yesterday's 24-Hour Daily Report PDF downloaded automatically ✓");
+    }
+    // Run once right after initial cloud hydration settles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudHydrated]);
+
+  // Live Midnight / 24-Hour Auto-Download Watcher (11:59 PM IST)
+  useEffect(() => {
+    const checkMidnightIST = () => {
+      const { hour, minute } = getISTHourMinute(new Date());
+      if (hour === 23 && minute === 59) {
+        const todayIso = getTodayIST2026();
+        const downloaded = new Set(getDownloadedPdfDates());
+        const hasAnyRecords =
+          store.staffProfiles.length > 0 ||
+          store.earningsRoster.length > 0 ||
+          store.attendanceRoster.length > 0 ||
+          store.salaryPayouts.length > 0;
+        if (hasAnyRecords && !downloaded.has(todayIso)) {
+          downloadDailyPdfReport(store, todayIso);
+          markPdfDateDownloaded(todayIso);
+          setPdfToast("Today's 24-Hour Daily Report PDF (11:59 PM IST) downloaded automatically ✓");
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(checkMidnightIST, 20000);
+    return () => window.clearInterval(intervalId);
+  }, [store]);
+
+  useEffect(() => {
+    if (!pdfToast) return;
+    const t = window.setTimeout(() => setPdfToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [pdfToast]);
 
   // Modals State
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPromptState | null>(null);
@@ -185,6 +279,7 @@ export default function App() {
       recentlyDeletedCount={store.recentlyDeleted.length}
       oldEmployeesCount={store.oldEmployees.length}
       onSyncNow={() => syncNow(false)}
+      onDownloadTodayPdf={() => handleDownloadPdf(selectedDate)}
     >
       {activeSection === 'daily-earnings' && (
         <DailyEarningsView
@@ -234,6 +329,7 @@ export default function App() {
           }}
           onOpenStatement={openStatementForEarningsEmp}
           onOpenStaffProfile={openStaffProfileById}
+          onDownloadPdf={handleDownloadPdf}
         />
       )}
 
@@ -258,6 +354,7 @@ export default function App() {
           }}
           onOpenStatement={openStatementForEarningsEmp}
           onOpenStaffProfile={openStaffProfileById}
+          onDownloadPdf={handleDownloadPdf}
         />
       )}
 
@@ -306,6 +403,7 @@ export default function App() {
           }}
           onOpenStatement={openStatementForStaff}
           onOpenStaffProfile={openStaffProfileById}
+          onDownloadPdf={handleDownloadPdf}
         />
       )}
 
@@ -397,11 +495,27 @@ export default function App() {
           dbSyncMessage={dbSyncMessage}
           onUpdateSettings={updateSettings}
           onSyncNow={syncNow}
+          onPushSheetsFullNow={pushSheetsFullNow}
           onSyncDbNow={syncDbNow}
           onPullFromDb={pullFromDbNow}
           onExportJson={exportJsonBackup}
           onImportJson={importJsonBackup}
         />
+      )}
+
+      {/* Auto PDF Download Toast Notification */}
+      {pdfToast && (
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-xs sm:text-sm font-semibold max-w-md">
+          <FileCheck2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span>{pdfToast}</span>
+          <button
+            type="button"
+            onClick={() => setPdfToast(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Global Modals */}

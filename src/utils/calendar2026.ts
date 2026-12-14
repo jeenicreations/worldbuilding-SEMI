@@ -210,6 +210,22 @@ export function getISTHour24(date: Date = new Date()): number {
   }
 }
 
+export function getISTHourMinute(date: Date = new Date()): { hour: number; minute: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      minute: 'numeric',
+      hour12: false,
+    }).formatToParts(date);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value || '0') % 24;
+    const m = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+    return { hour: h, minute: m };
+  } catch {
+    return { hour: date.getHours(), minute: date.getMinutes() };
+  }
+}
+
 export function computeWorkingDuration(
   checkInIso?: string,
   checkOutIso?: string

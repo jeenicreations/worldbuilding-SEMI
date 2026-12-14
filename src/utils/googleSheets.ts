@@ -1,196 +1,299 @@
 import { AppDataStore } from '../types';
-import { DAYS_BY_MONTH, MONTHS_2026, formatReadableDate } from './calendar2026';
+import {
+  DAYS_BY_MONTH,
+  MONTHS_2026,
+  calculateAgeFromDOB,
+  formatDateTimeIST,
+  formatReadableDate,
+} from './calendar2026';
+import { formatEmployeeDisplayName } from './format';
 
-export interface SyncPayload {
-  action: 'sync_all' | 'test_connection';
-  sheetTitle: string;
-  syncedAt: string;
-  data?: {
-    monthlySheets: Array<{
-      tabName: string;
-      monthKey: string;
-      rows: Array<Record<string, string | number>>;
-    }>;
-    incentives2026: Array<Record<string, string | number>>;
-    attendance2026: Array<Record<string, string | number>>;
-    staffPersonalDetails: Array<Record<string, string | number>>;
-    masterSummary2026: Array<Record<string, string | number>>;
-    salaryPayouts2026: Array<Record<string, string | number>>;
-    oldEmployees: Array<Record<string, string | number>>;
-    recentlyDeletedAuditLog: Array<Record<string, string | number>>;
-  };
+// Hardcoded + Configurable Central Google Apps Script Web App URL shared across Mobile & Laptop
+export const DEFAULT_GAS_WEB_APP_URL = (
+  import.meta.env.VITE_GOOGLE_SHEETS_URL || ''
+).trim();
+export const DEFAULT_GOOGLE_SHEETS_URL = DEFAULT_GAS_WEB_APP_URL;
+
+export interface CloudFetchResult {
+  ok: boolean;
+  hasCloudData: boolean;
+  state?: Partial<AppDataStore>;
+  message: string;
 }
 
-export function buildGoogleSheetsPayload(store: AppDataStore): SyncPayload {
-  const staffMap = new Map(store.staffProfiles.map((s) => [s.id, s]));
+export async function fetchCloudStateFromSheets(url: string): Promise<CloudFetchResult> {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return { ok: false, hasCloudData: false, message: 'No Google Sheets Web App URL configured.' };
+  }
 
-  // 1. Jan 2026 through Dec 2026 sheets (both YYYY-MM-DD and DD MMM YYYY)
-  const monthlySheets = MONTHS_2026.map((month) => {
-    const days = DAYS_BY_MONTH[month.index];
-    const rows: Array<Record<string, string | number>> = [];
+  try {
+    const separator = trimmed.includes('?') ? '&' : '?';
+    const res = await fetch(`${trimmed}${separator}action=FETCH_ALL&t=${Date.now()}`, {
+      method: 'GET',
+      redirect: 'follow',
+    });
+    if (!res.ok) {
+      return { ok: false, hasCloudData: false, message: `HTTP ${res.status} from Google Sheets.` };
+    }
+    const json = (await res.json()) as {
+      status?: string;
+      hasCloudData?: boolean;
+      state?: Partial<AppDataStore>;
+      message?: string;
+    };
 
-    for (const emp of store.earningsRoster) {
-      const empEarnings = store.dailyEarnings[emp.id] || {};
-      for (const day of days) {
-        const amt = empEarnings[day.isoDate] || 0;
-        if (amt > 0) {
-          rows.push({
-            'ISO Date (YYYY-MM-DD)': day.isoDate,
-            'Readable Date (DD MMM YYYY)': day.readableDate,
-            Weekday: day.fullWeekday,
-            'Employee ID': emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
-            'Employee Name': emp.fullName,
-            Nickname: emp.nickname,
-            'Display Label': `${emp.fullName} (${emp.nickname})`,
-            'Daily Earning (INR)': amt,
-            Status: emp.status === 'resigned' ? `Resigned (${formatReadableDate(emp.resignedDate || '')})` : 'Active',
-          });
-        }
-      }
+    if (json.status === 'success') {
+      return {
+        ok: true,
+        hasCloudData: Boolean(json.hasCloudData && json.state),
+        state: json.state,
+        message: json.hasCloudData ? 'Cloud state fetched from Google Sheets.' : 'Google Sheet ready (empty).',
+      };
     }
 
     return {
-      tabName: month.sheetTabName,
-      monthKey: month.key,
-      rows,
+      ok: false,
+      hasCloudData: false,
+      message: json.message || 'Apps Script returned an error on FETCH_ALL.',
     };
+  } catch (err) {
+    return {
+      ok: false,
+      hasCloudData: false,
+      message: err instanceof Error ? err.message : 'Failed to fetch from Google Sheets.',
+    };
+  }
+}
+
+export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYNC_FULL_STATE') {
+  const staffMap = new Map(store.staffProfiles.map((s) => [s.id, s]));
+  const empMap = new Map(store.earningsRoster.map((e) => [e.id, e]));
+  const nowIst = formatDateTimeIST(new Date().toISOString());
+
+  // 1. Jan 2026 .. Dec 2026 rows matching Code.gs headers
+  const monthlySheets = MONTHS_2026.map((month) => {
+    const days = DAYS_BY_MONTH[month.index];
+    const rows: Array<Array<string | number>> = [];
+
+    for (const emp of store.earningsRoster) {
+      const eMap = store.dailyEarnings[emp.id] || {};
+      const iMap = store.dailyIncentives[emp.id] || {};
+      const linked = emp.staffId !== null ? staffMap.get(emp.staffId) : undefined;
+      const phone = emp.phone || linked?.phone || '-';
+      const monthTotal =
+        Object.entries(eMap)
+          .filter(([dt]) => dt.startsWith(month.key))
+          .reduce((s, [, v]) => s + v, 0) +
+        Object.entries(iMap)
+          .filter(([dt]) => dt.startsWith(month.key))
+          .reduce((s, [, v]) => s + v, 0);
+      const grand2026 =
+        Object.values(eMap).reduce((s, v) => s + v, 0) +
+        Object.values(iMap).reduce((s, v) => s + v, 0);
+
+      for (const day of days) {
+        const amt = eMap[day.isoDate] || 0;
+        if (amt > 0) {
+          rows.push([
+            emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
+            formatEmployeeDisplayName(emp.fullName, emp.nickname),
+            phone,
+            day.isoDate,
+            day.readableDate,
+            amt,
+            monthTotal,
+            grand2026,
+            nowIst,
+          ]);
+        }
+      }
+    }
+    return { tabName: month.sheetTabName, rows };
   });
 
   // 2. Daily Incentives 2026
-  const incentives2026: Array<Record<string, string | number>> = [];
+  const incentives2026: Array<Array<string | number>> = [];
   for (const emp of store.earningsRoster) {
-    const empInc = store.dailyIncentives[emp.id] || {};
-    for (const [isoDate, amt] of Object.entries(empInc).sort(([a], [b]) => a.localeCompare(b))) {
+    const iMap = store.dailyIncentives[emp.id] || {};
+    const linked = emp.staffId !== null ? staffMap.get(emp.staffId) : undefined;
+    const phone = emp.phone || linked?.phone || '-';
+    const yearIncTotal = Object.values(iMap).reduce((s, v) => s + v, 0);
+
+    for (const [isoDate, amt] of Object.entries(iMap).sort(([a], [b]) => a.localeCompare(b))) {
       if (amt > 0) {
-        incentives2026.push({
-          'ISO Date (YYYY-MM-DD)': isoDate,
-          'Readable Date (DD MMM YYYY)': formatReadableDate(isoDate),
-          'Employee ID': emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
-          'Employee Name': emp.fullName,
-          Nickname: emp.nickname,
-          'Incentive (INR)': amt,
-        });
+        const monthKey = isoDate.slice(0, 7);
+        const monthMeta = MONTHS_2026.find((m) => m.key === monthKey);
+        const monthIncTotal = Object.entries(iMap)
+          .filter(([dt]) => dt.startsWith(monthKey))
+          .reduce((s, [, v]) => s + v, 0);
+
+        incentives2026.push([
+          emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
+          formatEmployeeDisplayName(emp.fullName, emp.nickname),
+          phone,
+          monthMeta ? monthMeta.sheetTabName : monthKey,
+          isoDate,
+          formatReadableDate(isoDate),
+          amt,
+          monthIncTotal,
+          yearIncTotal,
+          nowIst,
+        ]);
       }
     }
   }
 
   // 3. Staff Attendance 2026
-  const attendance2026: Array<Record<string, string | number>> = [];
+  const attendance2026: Array<Array<string | number>> = [];
   for (const entry of store.attendanceRoster) {
     const staff = staffMap.get(entry.staffId);
     const attMap = store.dailyAttendance[String(entry.staffId)] || {};
     for (const [isoDate, rec] of Object.entries(attMap).sort(([a], [b]) => a.localeCompare(b))) {
-      attendance2026.push({
-        'ISO Date (YYYY-MM-DD)': isoDate,
-        'Readable Date (DD MMM YYYY)': formatReadableDate(isoDate),
-        'Staff ID': entry.staffId,
-        'Employee Name': staff ? staff.fullName : `Staff #${entry.staffId}`,
-        Nickname: staff ? staff.nickname : '',
-        'Attendance Status': rec.status,
-        'Check-In Time (IST)': rec.checkInTime || '',
-        'Check-Out Time (IST)': rec.checkOutTime || '',
-        'Total Duration': rec.totalDuration || '',
-      });
+      const monthKey = isoDate.slice(0, 7);
+      const monthMeta = MONTHS_2026.find((m) => m.key === monthKey);
+      const hasPhoto = Boolean(rec.checkInPhoto || rec.checkOutPhoto);
+      attendance2026.push([
+        `ID #${entry.staffId}`,
+        staff ? formatEmployeeDisplayName(staff.fullName, staff.nickname) : `Staff #${entry.staffId}`,
+        staff?.phone || '-',
+        monthMeta ? monthMeta.sheetTabName : monthKey,
+        isoDate,
+        formatReadableDate(isoDate),
+        rec.status,
+        rec.checkInTime || '-',
+        rec.checkOutTime || '-',
+        rec.totalDuration || '-',
+        hasPhoto ? 'Live Camera Verified' : 'Manual',
+        nowIst,
+      ]);
     }
   }
 
   // 4. Staff Personal Details
-  const staffPersonalDetails = store.staffProfiles.map((s) => ({
-    'Employee ID': s.id,
-    'Full Name': s.fullName,
-    Nickname: s.nickname,
-    Phone: s.phone,
-    'Mobile Device Brand & Model': `${s.mobileDeviceBrand} ${s.mobileDeviceModel}`.trim(),
-    'Aadhaar Number': s.aadhaar,
-    "Father's Phone": s.fatherPhone,
-    'Village / City': s.villageCity,
-    Address: s.address,
-    'DOB (YYYY-MM-DD)': s.dob,
-    'DOB (Readable)': formatReadableDate(s.dob),
-    'Marital Status': s.maritalStatus,
-    'Degree Status': s.degreeStatus,
-    'Course / Specialization': s.courseSpecialization,
-    'Joining Date (YYYY-MM-DD)': s.joiningDate,
-    'Joining Date (Readable)': formatReadableDate(s.joiningDate),
-    'Job Role': s.jobRole,
-    'Blood Group': s.bloodGroup,
-    'UPI ID': s.upiId,
-    'Label Color': s.colorHex,
-    Status: s.status === 'resigned' ? 'Resigned' : 'Active',
-  }));
+  const staffPersonalDetails = store.staffProfiles.map((s) => {
+    const age = calculateAgeFromDOB(s.dob);
+    return [
+      s.id,
+      s.fullName,
+      s.nickname,
+      formatEmployeeDisplayName(s.fullName, s.nickname),
+      s.phone,
+      `${s.mobileDeviceBrand} ${s.mobileDeviceModel}`.trim(),
+      s.aadhaar || '-',
+      s.fatherPhone || '-',
+      s.villageCity || '-',
+      s.address || '-',
+      s.dob || '-',
+      age !== null ? `${age} Years` : '-',
+      s.maritalStatus,
+      s.degreeStatus,
+      s.courseSpecialization || '-',
+      s.joiningDate || '-',
+      s.jobRole || '-',
+      s.bloodGroup || '-',
+      s.upiId || '-',
+      s.colorHex,
+      s.status === 'resigned' ? 'Resigned' : 'Active',
+      nowIst,
+    ];
+  });
 
   // 5. Master Summary 2026
   const masterSummary2026 = store.earningsRoster.map((emp) => {
-    const earnings2026 = Object.values(store.dailyEarnings[emp.id] || {}).reduce((a, b) => a + b, 0);
-    const incentives2026Total = Object.values(store.dailyIncentives[emp.id] || {}).reduce((a, b) => a + b, 0);
-    const combinedEarned = earnings2026 + incentives2026Total;
-    const salaryTaken = store.salaryPayouts
+    const linked = emp.staffId !== null ? staffMap.get(emp.staffId) : undefined;
+    const baseEarnings = Object.values(store.dailyEarnings[emp.id] || {}).reduce((a, b) => a + b, 0);
+    const incTotal = Object.values(store.dailyIncentives[emp.id] || {}).reduce((a, b) => a + b, 0);
+    const combined = baseEarnings + incTotal;
+    const taken = store.salaryPayouts
       .filter((p) => p.employeeId === emp.id)
       .reduce((a, p) => a + p.amount, 0);
-    const remaining = combinedEarned - salaryTaken;
-
-    return {
-      'Employee ID': emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
-      'Full Name': emp.fullName,
-      Nickname: emp.nickname,
-      Phone: emp.phone || (emp.staffId ? staffMap.get(emp.staffId)?.phone || '' : ''),
-      '2026 Daily Earnings (INR)': earnings2026,
-      '2026 Incentives (INR)': incentives2026Total,
-      'Combined Total Earned (INR)': combinedEarned,
-      'Total Salary Taken (INR)': salaryTaken,
-      'Remaining Balance Due (INR)': remaining,
-      Status: emp.status === 'resigned' ? `Resigned (${formatReadableDate(emp.resignedDate || '')})` : 'Active',
-    };
+    return [
+      emp.staffId ? `ID #${emp.staffId}` : 'Unlinked',
+      formatEmployeeDisplayName(emp.fullName, emp.nickname),
+      emp.phone || linked?.phone || '-',
+      emp.status === 'resigned' ? 'Resigned' : 'Active',
+      emp.resignedMonth || '-',
+      baseEarnings,
+      incTotal,
+      combined,
+      taken,
+      combined - taken,
+      nowIst,
+    ];
   });
 
   // 6. Salary Payouts 2026
-  const empMap = new Map(store.earningsRoster.map((e) => [e.id, e]));
   const salaryPayouts2026 = store.salaryPayouts.map((p) => {
     const emp = empMap.get(p.employeeId);
-    return {
-      'Payout ID': p.id,
-      'ISO Date (YYYY-MM-DD)': p.date,
-      'Readable Date (DD MMM YYYY)': formatReadableDate(p.date),
-      'Employee ID': emp?.staffId ? `ID #${emp.staffId}` : 'Unlinked',
-      'Employee Name': emp ? `${emp.fullName} (${emp.nickname})` : p.employeeId,
-      'Amount Taken (INR)': p.amount,
-      Note: p.note,
-      Timestamp: p.timestamp,
-    };
+    const linked = emp?.staffId != null ? staffMap.get(emp.staffId) : undefined;
+    const earned = emp
+      ? Object.values(store.dailyEarnings[emp.id] || {}).reduce((a, b) => a + b, 0) +
+        Object.values(store.dailyIncentives[emp.id] || {}).reduce((a, b) => a + b, 0)
+      : 0;
+    const taken = store.salaryPayouts
+      .filter((x) => x.employeeId === p.employeeId)
+      .reduce((a, x) => a + x.amount, 0);
+    return [
+      emp?.staffId ? `ID #${emp.staffId}` : 'Unlinked',
+      emp ? formatEmployeeDisplayName(emp.fullName, emp.nickname) : p.employeeId,
+      emp?.phone || linked?.phone || '-',
+      p.date,
+      formatReadableDate(p.date),
+      p.amount,
+      p.note || '-',
+      earned - taken,
+      formatDateTimeIST(p.timestamp),
+    ];
   });
 
   // 7. Old Employees
-  const oldEmployees = store.oldEmployees.map((old) => ({
-    'Employee ID': old.staffId ? `ID #${old.staffId}` : old.employeeId,
-    Source: old.source,
-    'Full Name': old.fullName,
-    Nickname: old.nickname,
-    'Resigned Date (YYYY-MM-DD)': old.resignedDate,
-    'Resigned Date (Readable)': formatReadableDate(old.resignedDate),
-    'Resigned Month': old.resignedMonth,
-    'Earnings 2026 (INR)': old.finalTotals.earnings2026,
-    'Incentives 2026 (INR)': old.finalTotals.incentives2026,
-    'Combined Earned 2026 (INR)': old.finalTotals.combinedEarned2026,
-    'Salary Taken 2026 (INR)': old.finalTotals.salaryTaken2026,
-    'Remaining Balance (INR)': old.finalTotals.remainingBalance,
-  }));
+  const oldEmployees = store.oldEmployees.map((old) => [
+    old.staffId ? `ID #${old.staffId}` : old.employeeId,
+    formatEmployeeDisplayName(old.fullName, old.nickname),
+    (old.staffId ? staffMap.get(old.staffId)?.phone : '') || '-',
+    old.resignedMonth,
+    formatReadableDate(old.resignedDate),
+    old.finalTotals.combinedEarned2026,
+    nowIst,
+  ]);
 
   // 8. Recently Deleted & Audit Log
-  const recentlyDeletedAuditLog = store.recentlyDeleted.map((item) => ({
-    'Delete ID': item.deleteId,
-    Category: item.category,
-    'Deleted At': item.deletedAt,
-    'Record ISO Date (YYYY-MM-DD)': item.recordDate || '',
-    'Record Readable Date (DD MMM YYYY)': item.recordDate ? formatReadableDate(item.recordDate) : '',
-    Details: item.label,
-    'Amount (INR)': item.amount ?? '',
-  }));
+  const recentlyDeletedAuditLog = store.recentlyDeleted.map((item) => [
+    'DELETE_RECORD',
+    item.deleteId,
+    item.label,
+    item.category,
+    item.recordDate || '-',
+    item.amount ?? 0,
+    'Verified via Admin Password',
+    formatDateTimeIST(item.deletedAt),
+  ]);
+
+  // Full cloud snapshot for Mobile <-> Laptop granular record-level sync
+  const fullState = {
+    version: 2,
+    staffProfiles: store.staffProfiles,
+    earningsRoster: store.earningsRoster,
+    dailyEarnings: store.dailyEarnings,
+    dailyEarningsUpdatedAt: store.dailyEarningsUpdatedAt || {},
+    dailyIncentives: store.dailyIncentives,
+    dailyIncentivesUpdatedAt: store.dailyIncentivesUpdatedAt || {},
+    attendanceRoster: store.attendanceRoster,
+    dailyAttendance: store.dailyAttendance,
+    salaryPayouts: store.salaryPayouts,
+    oldEmployees: store.oldEmployees,
+    recentlyDeleted: store.recentlyDeleted,
+    tombstones: store.tombstones || {},
+    idSequenceCounter: store.idSequenceCounter,
+  };
 
   return {
-    action: 'sync_all',
+    action: actionName,
     sheetTitle: store.settings.sheetTitle || 'WORLDBUILDING PAYMENTS - 2026 Earnings',
     syncedAt: new Date().toISOString(),
-    data: {
+    fullState,
+    tables: {
       monthlySheets,
       incentives2026,
       attendance2026,
@@ -203,19 +306,22 @@ export function buildGoogleSheetsPayload(store: AppDataStore): SyncPayload {
   };
 }
 
-export async function pushToGoogleSheets(
+export async function pushFullStateToSheets(
   url: string,
-  payload: SyncPayload
+  store: AppDataStore,
+  actionName = 'SYNC_FULL_STATE'
 ): Promise<{ ok: boolean; message: string }> {
   const trimmed = url.trim();
   if (!trimmed) {
     return { ok: false, message: 'No Google Apps Script Web App URL configured.' };
   }
 
-  // Apps Script Web Apps work reliably with text/plain POST (avoids preflight CORS issues)
+  const payload = buildFullCloudSyncPayload(store, actionName);
+
   try {
     const res = await fetch(trimmed, {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
@@ -224,18 +330,17 @@ export async function pushToGoogleSheets(
       const text = await res.text();
       try {
         const json = JSON.parse(text);
-        if (json && json.status === 'ok') {
-          return { ok: true, message: json.message || 'Synced to Google Sheets successfully.' };
+        if (json && (json.status === 'success' || json.status === 'ok')) {
+          return { ok: true, message: 'Cloud Synced to Google Sheets ✓' };
         }
         return { ok: false, message: json.message || 'Apps Script returned an error.' };
       } catch {
-        return { ok: true, message: 'Synced to Google Sheets.' };
+        return { ok: true, message: 'Cloud Synced to Google Sheets ✓' };
       }
     }
 
     return { ok: false, message: `HTTP ${res.status} from Google Apps Script.` };
   } catch (err) {
-    // Fallback with no-cors when Apps Script redirects without CORS headers
     try {
       await fetch(trimmed, {
         method: 'POST',
@@ -243,7 +348,7 @@ export async function pushToGoogleSheets(
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
       });
-      return { ok: true, message: 'Backup request dispatched to Google Sheets.' };
+      return { ok: true, message: 'Cloud sync dispatched to Google Sheets.' };
     } catch (innerErr) {
       return {
         ok: false,

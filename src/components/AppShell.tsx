@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CloudOff,
   Database,
+  FileDown,
   FileSpreadsheet,
   Gift,
   IdCard,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { DbSyncStatus, NavSection, SyncStatus } from '../types';
+import { formatISTTimeOnly } from '../utils/calendar2026';
 
 interface AppShellProps {
   activeSection: NavSection;
@@ -28,6 +30,7 @@ interface AppShellProps {
   recentlyDeletedCount: number;
   oldEmployeesCount: number;
   onSyncNow: () => void;
+  onDownloadTodayPdf?: () => void;
   children: React.ReactNode;
 }
 
@@ -91,8 +94,8 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'sheets-settings',
-    label: 'Google Sheets Backup Settings',
-    subtitle: 'Live sync & JSON backup/restore',
+    label: 'Google Sheets Sync Settings',
+    subtitle: '5s two-way sync & JSON backup',
     glassClass: 'glass-indigo',
     icon: FileSpreadsheet,
   },
@@ -105,9 +108,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   syncMessage,
   dbSyncStatus,
   dbSyncMessage,
+  lastSyncedAt,
   recentlyDeletedCount,
   oldEmployeesCount,
   onSyncNow,
+  onDownloadTodayPdf,
   children,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -181,22 +186,23 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
 
             {syncStatus === 'synced' && (
-              <button
-                type="button"
-                onClick={onSyncNow}
-                title={syncMessage || 'Click to sync now'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+              <span
+                title={syncMessage || 'Two-way cloud sync active'}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Saved &amp; Synced ✓</span>
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  Live Cloud Synced ✓
+                  {lastSyncedAt ? ` • ${formatISTTimeOnly(new Date(lastSyncedAt))}` : ''}
+                </span>
                 <span className="sm:hidden">Synced ✓</span>
-              </button>
+              </span>
             )}
 
             {syncStatus === 'syncing' && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span className="hidden sm:inline">Syncing Sheet...</span>
+                <span className="hidden sm:inline">Syncing...</span>
               </span>
             )}
 
@@ -205,24 +211,45 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={() => handleNavigate('sheets-settings')}
                 title={syncMessage || 'Sync failed — check Google Sheets settings'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
               >
                 <CloudOff className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Sync Error</span>
               </button>
             )}
 
-            {(syncStatus === 'not-configured' || syncStatus === 'idle') && (
+            {syncStatus === 'not-configured' ? (
               <button
                 type="button"
                 onClick={() => handleNavigate('sheets-settings')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {syncStatus === 'idle' ? 'Google Sheet Ready' : 'Connect Google Sheet'}
-                </span>
+                <span className="hidden sm:inline">Connect Google Sheet</span>
                 <span className="sm:hidden">Sheet</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                disabled={syncStatus === 'syncing'}
+                title="Sync Mobile & Laptop with Google Sheets now"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                <span>Sync Now ↻</span>
+              </button>
+            )}
+
+            {onDownloadTodayPdf && (
+              <button
+                type="button"
+                onClick={onDownloadTodayPdf}
+                title="Download Daily PDF Report"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200 hover:bg-slate-200 cursor-pointer"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">PDF</span>
               </button>
             )}
           </div>

@@ -17,6 +17,7 @@ interface DailyIncentivesViewProps {
   onDeleteDailyIncentive: (employeeId: string, isoDate: string) => void;
   onOpenStatement: (emp: EarningsEmployee) => void;
   onOpenStaffProfile: (staffId: number) => void;
+  onDownloadPdf: (isoDate: string) => void;
 }
 
 export const DailyIncentivesView: React.FC<DailyIncentivesViewProps> = ({
@@ -29,6 +30,7 @@ export const DailyIncentivesView: React.FC<DailyIncentivesViewProps> = ({
   onDeleteDailyIncentive,
   onOpenStatement,
   onOpenStaffProfile,
+  onDownloadPdf,
 }) => {
   const [search, setSearch] = useState('');
   const monthMeta = getMonthMetaFromIso(selectedDate);
@@ -116,6 +118,7 @@ export const DailyIncentivesView: React.FC<DailyIncentivesViewProps> = ({
         loggedDates={loggedDates}
         dotColorClass="bg-blue-500"
         accentLabel="Incentive Logged"
+        onDownloadPdf={onDownloadPdf}
       />
 
       {/* Search */}
@@ -189,6 +192,7 @@ export const DailyIncentivesView: React.FC<DailyIncentivesViewProps> = ({
                           </span>
                           <input
                             type="number"
+                            inputMode="decimal"
                             min={0}
                             step={1}
                             value={dateVal === 0 ? '' : dateVal}

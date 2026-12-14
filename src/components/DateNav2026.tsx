@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, FileDown } from 'lucide-react';
 import {
   DAYS_BY_MONTH,
   MONTHS_2026,
@@ -17,6 +17,7 @@ interface DateNav2026Props {
   loggedDates: Set<string>;
   dotColorClass?: string;
   accentLabel?: string;
+  onDownloadPdf?: (isoDate: string) => void;
 }
 
 export const DateNav2026: React.FC<DateNav2026Props> = ({
@@ -25,6 +26,7 @@ export const DateNav2026: React.FC<DateNav2026Props> = ({
   loggedDates,
   dotColorClass = 'bg-emerald-500',
   accentLabel = 'Logged',
+  onDownloadPdf,
 }) => {
   const dayInfo = getDayInfo2026(selectedDate);
   const monthMeta = getMonthMetaFromIso(selectedDate);
@@ -124,6 +126,18 @@ export const DateNav2026: React.FC<DateNav2026Props> = ({
             Next Day
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
+
+          {onDownloadPdf && (
+            <button
+              type="button"
+              onClick={() => onDownloadPdf(selectedDate)}
+              title={`Download Daily Report PDF for ${dayInfo.readableDate}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Download PDF
+            </button>
+          )}
         </div>
       </div>
 

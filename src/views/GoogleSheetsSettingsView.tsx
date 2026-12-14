@@ -12,47 +12,7 @@ import {
 import { AppSettings, DbSyncStatus, SyncStatus } from '../types';
 import { fetchBackendHealth } from '../utils/backendApi';
 import { formatDateTimeIST } from '../utils/calendar2026';
-
-const APPS_SCRIPT_SNIPPET = `function doPost(e) {
-  try {
-    var raw = e.postData && e.postData.contents ? e.postData.contents : '{}';
-    var payload = JSON.parse(raw);
-    if (payload.action === 'test_connection') {
-      return jsonResponse({ status: 'ok', message: 'Connected to "' + SpreadsheetApp.getActiveSpreadsheet().getName() + '"', syncedAt: new Date().toISOString() });
-    }
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var data = payload.data || {};
-    if (Array.isArray(data.monthlySheets)) {
-      data.monthlySheets.forEach(function (m) {
-        writeSheetRows(ss, m.tabName, m.rows, ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Weekday', 'Employee ID', 'Employee Name', 'Nickname', 'Display Label', 'Daily Earning (INR)', 'Status']);
-      });
-    }
-    writeSheetRows(ss, 'Daily Incentives 2026', data.incentives2026 || [], ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Employee ID', 'Employee Name', 'Nickname', 'Incentive (INR)']);
-    writeSheetRows(ss, 'Staff Attendance 2026', data.attendance2026 || [], ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Staff ID', 'Employee Name', 'Nickname', 'Attendance Status', 'Check-In Time (IST)', 'Check-Out Time (IST)', 'Total Duration']);
-    writeSheetRows(ss, 'Staff Personal Details', data.staffPersonalDetails || [], ['Employee ID', 'Full Name', 'Nickname', 'Phone', 'Mobile Device Brand & Model', 'Aadhaar Number', "Father's Phone", 'Village / City', 'Address', 'DOB (YYYY-MM-DD)', 'DOB (Readable)', 'Marital Status', 'Degree Status', 'Course / Specialization', 'Joining Date (YYYY-MM-DD)', 'Joining Date (Readable)', 'Job Role', 'Blood Group', 'UPI ID', 'Label Color', 'Status']);
-    writeSheetRows(ss, 'Master Summary 2026', data.masterSummary2026 || [], ['Employee ID', 'Full Name', 'Nickname', 'Phone', '2026 Daily Earnings (INR)', '2026 Incentives (INR)', 'Combined Total Earned (INR)', 'Total Salary Taken (INR)', 'Remaining Balance Due (INR)', 'Status']);
-    writeSheetRows(ss, 'Salary Payouts 2026', data.salaryPayouts2026 || [], ['Payout ID', 'ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Employee ID', 'Employee Name', 'Amount Taken (INR)', 'Note', 'Timestamp']);
-    writeSheetRows(ss, 'Old Employees', data.oldEmployees || [], ['Employee ID', 'Source', 'Full Name', 'Nickname', 'Resigned Date (YYYY-MM-DD)', 'Resigned Date (Readable)', 'Resigned Month', 'Earnings 2026 (INR)', 'Incentives 2026 (INR)', 'Combined Earned 2026 (INR)', 'Salary Taken 2026 (INR)', 'Remaining Balance (INR)']);
-    writeSheetRows(ss, 'Recently Deleted & Audit Log', data.recentlyDeletedAuditLog || [], ['Delete ID', 'Category', 'Deleted At', 'Record ISO Date (YYYY-MM-DD)', 'Record Readable Date (DD MMM YYYY)', 'Details', 'Amount (INR)']);
-    return jsonResponse({ status: 'ok', message: 'All 2026 sheets updated successfully.', syncedAt: new Date().toISOString() });
-  } catch (err) {
-    return jsonResponse({ status: 'error', message: err && err.message ? err.message : String(err) });
-  }
-}
-function doGet() { return jsonResponse({ status: 'ok', service: 'WORLDBUILDING PAYMENTS - 2026 Earnings Sync' }); }
-function writeSheetRows(ss, tabName, rows, defaultHeaders) {
-  var sheet = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
-  sheet.clearContents();
-  var headers = rows.length > 0 ? Object.keys(rows[0]) : defaultHeaders;
-  var values = [headers];
-  for (var i = 0; i < rows.length; i++) {
-    values.push(headers.map(function (h) { return rows[i][h] !== undefined && rows[i][h] !== null ? rows[i][h] : ''; }));
-  }
-  sheet.getRange(1, 1, values.length, headers.length).setValues(values);
-  sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#f1f5f9');
-  sheet.setFrozenRows(1);
-}
-function jsonResponse(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }`;
+import APPS_SCRIPT_SNIPPET from '../../google-apps-script/Code.gs?raw';
 
 interface GoogleSheetsSettingsViewProps {
   settings: AppSettings;
@@ -61,6 +21,7 @@ interface GoogleSheetsSettingsViewProps {
   dbSyncMessage?: string;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onSyncNow: (testOnly?: boolean) => Promise<{ ok: boolean; message: string }>;
+  onPushSheetsFullNow: () => Promise<{ ok: boolean; message: string }>;
   onSyncDbNow: () => Promise<{ ok: boolean; message: string }>;
   onPullFromDb: () => Promise<{ ok: boolean; message: string }>;
   onExportJson: () => string;
@@ -74,6 +35,7 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
   dbSyncMessage,
   onUpdateSettings,
   onSyncNow,
+  onPushSheetsFullNow,
   onSyncDbNow,
   onPullFromDb,
   onExportJson,
@@ -106,7 +68,7 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
       googleSheetsUrl: urlInput.trim(),
       sheetTitle: sheetTitleInput.trim() || 'WORLDBUILDING PAYMENTS - 2026 Earnings',
     });
-    const res = await onSyncNow(false);
+    const res = await onPushSheetsFullNow();
     setFeedback({ ok: res.ok, text: res.message });
   };
 
@@ -419,6 +381,10 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
             access: <em>Anyone</em>).
           </li>
           <li>Paste the generated Web App URL above and click <strong>Save &amp; Test Connection</strong>.</li>
+          <li>
+            <em>(Optional 24-Hour Google Drive PDF Backup):</em> Inside Apps Script, select function{' '}
+            <code>installDaily24HourPdfTrigger</code> and click <strong>Run</strong> once to automatically save daily PDFs at 11 PM IST into Google Drive folder <strong>WORLDBUILDING PAYMENTS - Daily PDFs 2026</strong>.
+          </li>
         </ol>
 
         <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto max-h-64">

@@ -3,12 +3,13 @@ export type AttendanceStatus = 'Present' | 'Half Day' | 'Absent';
 export interface AttendanceRecord {
   status: AttendanceStatus;
   checkInTime?: string; // e.g., '09:32 AM'
-  checkInPhoto?: string; // Base64 JPEG (0.7 quality)
+  checkInPhoto?: string; // Base64 JPEG (0.65 quality, max 320px)
   checkInTimestamp?: string; // ISO timestamp for accurate duration math
   checkOutTime?: string; // e.g., '06:15 PM'
-  checkOutPhoto?: string; // Base64 JPEG (0.7 quality)
+  checkOutPhoto?: string; // Base64 JPEG (0.65 quality, max 320px)
   checkOutTimestamp?: string; // ISO timestamp
   totalDuration?: string; // e.g., '8h 43m'
+  updatedAt?: number; // Epoch ms for record-level cloud merge
 }
 
 export type MaritalStatus = 'Unmarried' | 'Married';
@@ -55,6 +56,7 @@ export interface StaffProfile {
   resignedDate?: string;
   resignedMonth?: string; // YYYY-MM
   createdAt: string;
+  updatedAt?: number;
 }
 
 export interface EarningsEmployee {
@@ -68,6 +70,7 @@ export interface EarningsEmployee {
   resignedDate?: string;
   resignedMonth?: string; // YYYY-MM
   createdAt: string;
+  updatedAt?: number;
 }
 
 export interface AttendanceRosterEntry {
@@ -76,6 +79,7 @@ export interface AttendanceRosterEntry {
   status: 'active' | 'resigned';
   resignedDate?: string;
   resignedMonth?: string;
+  updatedAt?: number;
 }
 
 export interface SalaryPayout {
@@ -85,6 +89,7 @@ export interface SalaryPayout {
   amount: number;
   note: string;
   timestamp: string;
+  updatedAt?: number;
 }
 
 export interface OldEmployeeRecord {
@@ -97,6 +102,7 @@ export interface OldEmployeeRecord {
   colorHex: string;
   resignedDate: string; // YYYY-MM-DD
   resignedMonth: string; // YYYY-MM
+  updatedAt?: number;
   finalTotals: {
     earnings2026: number;
     incentives2026: number;
@@ -128,6 +134,8 @@ export interface RecentlyDeletedItem {
   label: string;
   amount?: number;
   originalData: Record<string, unknown>;
+  updatedAt?: number;
+  targetKey?: string;
 }
 
 export interface AppSettings {
@@ -142,12 +150,15 @@ export interface AppDataStore {
   staffProfiles: StaffProfile[];
   earningsRoster: EarningsEmployee[];
   dailyEarnings: Record<string, Record<string, number>>;
+  dailyEarningsUpdatedAt?: Record<string, Record<string, number>>;
   dailyIncentives: Record<string, Record<string, number>>;
+  dailyIncentivesUpdatedAt?: Record<string, Record<string, number>>;
   attendanceRoster: AttendanceRosterEntry[];
   dailyAttendance: Record<string, Record<string, AttendanceRecord>>;
   salaryPayouts: SalaryPayout[];
   oldEmployees: OldEmployeeRecord[];
   recentlyDeleted: RecentlyDeletedItem[];
+  tombstones?: Record<string, number>;
   idSequenceCounter: number;
   settings: AppSettings;
 }

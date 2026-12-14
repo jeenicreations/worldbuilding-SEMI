@@ -71,14 +71,23 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
       }
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode,
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode },
+            audio: false,
+          });
+        } catch (constraintErr) {
+          // Graceful fallback to basic video: true for laptop webcams that reject facingMode
+          const errName = constraintErr instanceof Error ? constraintErr.name : '';
+          if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+            throw constraintErr;
+          }
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
 
         streamRef.current = stream;
         if (videoRef.current) {
@@ -136,9 +145,9 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
 
-    const srcWidth = video.videoWidth || 1280;
-    const srcHeight = video.videoHeight || 720;
-    const maxWidth = 720;
+    const srcWidth = video.videoWidth || 640;
+    const srcHeight = video.videoHeight || 480;
+    const maxWidth = 320;
     const scale = srcWidth > maxWidth ? maxWidth / srcWidth : 1;
 
     canvas.width = Math.round(srcWidth * scale);
@@ -148,7 +157,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.7);
+    const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.65);
 
     setCapturedPhoto(jpegDataUrl);
     setCapturedAt(new Date());
