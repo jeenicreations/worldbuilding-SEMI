@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   CheckCircle2,
   CloudOff,
+  Database,
   FileSpreadsheet,
   Gift,
   IdCard,
@@ -14,13 +15,15 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { NavSection, SyncStatus } from '../types';
+import { DbSyncStatus, NavSection, SyncStatus } from '../types';
 
 interface AppShellProps {
   activeSection: NavSection;
   onSelectSection: (section: NavSection) => void;
   syncStatus: SyncStatus;
   syncMessage?: string;
+  dbSyncStatus: DbSyncStatus;
+  dbSyncMessage?: string;
   lastSyncedAt: string | null;
   recentlyDeletedCount: number;
   oldEmployeesCount: number;
@@ -53,8 +56,8 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'staff-attendance',
-    label: 'Staff Attendance',
-    subtitle: 'Present • Half Day • Absent',
+    label: 'Staff Attendance (Live Camera)',
+    subtitle: 'Check-In/Out Photos • Present • Half Day • Absent',
     glassClass: 'glass-amber',
     icon: CalendarCheck,
   },
@@ -100,6 +103,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSelectSection,
   syncStatus,
   syncMessage,
+  dbSyncStatus,
+  dbSyncMessage,
   recentlyDeletedCount,
   oldEmployeesCount,
   onSyncNow,
@@ -135,13 +140,46 @@ export const AppShell: React.FC<AppShellProps> = ({
                 WORLDBUILDING PAYMENTS
               </h1>
               <p className="text-[10px] sm:text-xs font-semibold tracking-wider text-slate-500 uppercase truncate">
-                EMPLOYEE DAILY EARNINGS, INCENTIVES, ATTENDANCE &amp; HR RECORDS
+                EMPLOYEE DAILY EARNINGS, INCENTIVES, LIVE CAMERA ATTENDANCE &amp; HR RECORDS
               </p>
             </div>
           </div>
 
-          {/* Google Sheets Sync Status Badge */}
+          {/* Status Badges (MongoDB + Google Sheets) */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleNavigate('sheets-settings')}
+              title={dbSyncMessage || 'MongoDB + Express Backend Status'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                dbSyncStatus === 'synced'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  : dbSyncStatus === 'syncing' || dbSyncStatus === 'checking'
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : dbSyncStatus === 'not-configured'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              {dbSyncStatus === 'syncing' || dbSyncStatus === 'checking' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Database className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden md:inline">
+                {dbSyncStatus === 'synced'
+                  ? 'MongoDB Synced ✓'
+                  : dbSyncStatus === 'syncing'
+                  ? 'Saving DB...'
+                  : dbSyncStatus === 'checking'
+                  ? 'Connecting DB...'
+                  : dbSyncStatus === 'not-configured'
+                  ? 'Set MONGODB_URI'
+                  : 'Local Mode'}
+              </span>
+              <span className="md:hidden">DB</span>
+            </button>
+
             {syncStatus === 'synced' && (
               <button
                 type="button"
@@ -150,7 +188,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Google Sheet Synced ✓</span>
+                <span className="hidden sm:inline">Saved &amp; Synced ✓</span>
                 <span className="sm:hidden">Synced ✓</span>
               </button>
             )}

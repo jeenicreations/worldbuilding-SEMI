@@ -3,12 +3,14 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Database,
   Download,
   FileSpreadsheet,
   RefreshCw,
   Upload,
 } from 'lucide-react';
-import { AppSettings, SyncStatus } from '../types';
+import { AppSettings, DbSyncStatus, SyncStatus } from '../types';
+import { fetchBackendHealth } from '../utils/backendApi';
 import { formatDateTimeIST } from '../utils/calendar2026';
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
@@ -26,7 +28,7 @@ const APPS_SCRIPT_SNIPPET = `function doPost(e) {
       });
     }
     writeSheetRows(ss, 'Daily Incentives 2026', data.incentives2026 || [], ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Employee ID', 'Employee Name', 'Nickname', 'Incentive (INR)']);
-    writeSheetRows(ss, 'Staff Attendance 2026', data.attendance2026 || [], ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Staff ID', 'Employee Name', 'Nickname', 'Attendance Status']);
+    writeSheetRows(ss, 'Staff Attendance 2026', data.attendance2026 || [], ['ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Staff ID', 'Employee Name', 'Nickname', 'Attendance Status', 'Check-In Time (IST)', 'Check-Out Time (IST)', 'Total Duration']);
     writeSheetRows(ss, 'Staff Personal Details', data.staffPersonalDetails || [], ['Employee ID', 'Full Name', 'Nickname', 'Phone', 'Mobile Device Brand & Model', 'Aadhaar Number', "Father's Phone", 'Village / City', 'Address', 'DOB (YYYY-MM-DD)', 'DOB (Readable)', 'Marital Status', 'Degree Status', 'Course / Specialization', 'Joining Date (YYYY-MM-DD)', 'Joining Date (Readable)', 'Job Role', 'Blood Group', 'UPI ID', 'Label Color', 'Status']);
     writeSheetRows(ss, 'Master Summary 2026', data.masterSummary2026 || [], ['Employee ID', 'Full Name', 'Nickname', 'Phone', '2026 Daily Earnings (INR)', '2026 Incentives (INR)', 'Combined Total Earned (INR)', 'Total Salary Taken (INR)', 'Remaining Balance Due (INR)', 'Status']);
     writeSheetRows(ss, 'Salary Payouts 2026', data.salaryPayouts2026 || [], ['Payout ID', 'ISO Date (YYYY-MM-DD)', 'Readable Date (DD MMM YYYY)', 'Employee ID', 'Employee Name', 'Amount Taken (INR)', 'Note', 'Timestamp']);
@@ -55,8 +57,12 @@ function jsonResponse(obj) { return ContentService.createTextOutput(JSON.stringi
 interface GoogleSheetsSettingsViewProps {
   settings: AppSettings;
   syncStatus: SyncStatus;
+  dbSyncStatus: DbSyncStatus;
+  dbSyncMessage?: string;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onSyncNow: (testOnly?: boolean) => Promise<{ ok: boolean; message: string }>;
+  onSyncDbNow: () => Promise<{ ok: boolean; message: string }>;
+  onPullFromDb: () => Promise<{ ok: boolean; message: string }>;
   onExportJson: () => string;
   onImportJson: (jsonText: string) => { ok: boolean; error?: string };
 }
@@ -64,8 +70,12 @@ interface GoogleSheetsSettingsViewProps {
 export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> = ({
   settings,
   syncStatus,
+  dbSyncStatus,
+  dbSyncMessage,
   onUpdateSettings,
   onSyncNow,
+  onSyncDbNow,
+  onPullFromDb,
   onExportJson,
   onImportJson,
 }) => {
@@ -148,13 +158,111 @@ export const GoogleSheetsSettingsView: React.FC<GoogleSheetsSettingsViewProps> =
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-900">
-            Google Sheets Backup Settings &amp; JSON Vault
+            Database (MongoDB), Google Sheets &amp; JSON Backup
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            All data auto-saves instantaneously in your browser (<code>wb_payments_2026_v1</code>) and
-            syncs in real time (800ms debounce) to your Google Sheet &ldquo;WORLDBUILDING PAYMENTS - 2026
-            Earnings&rdquo;.
+            Data persists in your Express.js + MongoDB backend (<code>/api/store</code>), caches
+            instantaneously in browser <code>localStorage</code>, and optionally syncs to Google Sheets.
           </p>
+        </div>
+      </div>
+
+      {/* Express + MongoDB Backend Card */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+              <Database className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">
+                Express.js + MongoDB Backend
+              </h3>
+              <p className="text-xs text-slate-500">
+                Multi-device persistence via MongoDB collections (500ms auto-sync)
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold border ${
+              dbSyncStatus === 'synced'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : dbSyncStatus === 'not-configured'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
+            }`}
+          >
+            {dbSyncMessage || dbSyncStatus}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+          <div>
+            <strong>Local Setup:</strong> Add <code>MONGODB_URI</code> to a <code>.env</code> file
+            (see <code>.env.example</code>) and run <code>npm run dev:all</code>.
+          </div>
+          <div>
+            <strong>Vercel Production:</strong> Add <code>MONGODB_URI</code> in{' '}
+            <em>Vercel Project Settings → Environment Variables</em> and redeploy.
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const health = await fetchBackendHealth();
+              if (!health) {
+                setFeedback({
+                  ok: false,
+                  text: 'Express backend unreachable. Start server or check Vercel /api/health.',
+                });
+              } else if (!health.mongoConfigured) {
+                setFeedback({
+                  ok: false,
+                  text: 'Express API is running, but MONGODB_URI is not set in environment variables.',
+                });
+              } else if (!health.mongoConnected) {
+                setFeedback({
+                  ok: false,
+                  text: `MongoDB connection error: ${health.error || 'Unknown error'}`,
+                });
+              } else {
+                setFeedback({
+                  ok: true,
+                  text: `Express + MongoDB Connected ✓ (Database: ${health.dbName || 'default'})`,
+                });
+              }
+            }}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+          >
+            Check /api/health
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await onSyncDbNow();
+              setFeedback({ ok: res.ok, text: res.message });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Push Local Data to MongoDB
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await onPullFromDb();
+              setFeedback({ ok: res.ok, text: res.message });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-50 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Pull Latest from MongoDB
+          </button>
         </div>
       </div>
 

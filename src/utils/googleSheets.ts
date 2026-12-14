@@ -79,14 +79,17 @@ export function buildGoogleSheetsPayload(store: AppDataStore): SyncPayload {
   for (const entry of store.attendanceRoster) {
     const staff = staffMap.get(entry.staffId);
     const attMap = store.dailyAttendance[String(entry.staffId)] || {};
-    for (const [isoDate, status] of Object.entries(attMap).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [isoDate, rec] of Object.entries(attMap).sort(([a], [b]) => a.localeCompare(b))) {
       attendance2026.push({
         'ISO Date (YYYY-MM-DD)': isoDate,
         'Readable Date (DD MMM YYYY)': formatReadableDate(isoDate),
         'Staff ID': entry.staffId,
         'Employee Name': staff ? staff.fullName : `Staff #${entry.staffId}`,
         Nickname: staff ? staff.nickname : '',
-        'Attendance Status': status,
+        'Attendance Status': rec.status,
+        'Check-In Time (IST)': rec.checkInTime || '',
+        'Check-Out Time (IST)': rec.checkOutTime || '',
+        'Total Duration': rec.totalDuration || '',
       });
     }
   }

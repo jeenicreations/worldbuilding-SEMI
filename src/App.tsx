@@ -51,6 +51,10 @@ export default function App() {
     syncStatus,
     syncMessage,
     syncNow,
+    dbSyncStatus,
+    dbSyncMessage,
+    syncDbNow,
+    pullFromDbNow,
     addStaffProfile,
     updateStaffProfile,
     deleteStaffProfile,
@@ -63,7 +67,9 @@ export default function App() {
     deleteEarningsEmployee,
     resignEmployee,
     addStaffToAttendance,
-    setDailyAttendanceStatus,
+    checkInStaffAttendance,
+    checkOutStaffAttendance,
+    markAbsentAttendance,
     deleteDailyAttendanceMark,
     deleteAttendanceRosterEntry,
     addSalaryPayout,
@@ -173,6 +179,8 @@ export default function App() {
       onSelectSection={setActiveSection}
       syncStatus={syncStatus}
       syncMessage={syncMessage}
+      dbSyncStatus={dbSyncStatus}
+      dbSyncMessage={dbSyncMessage}
       lastSyncedAt={store.settings.lastSyncedAt}
       recentlyDeletedCount={store.recentlyDeleted.length}
       oldEmployeesCount={store.oldEmployees.length}
@@ -262,15 +270,17 @@ export default function App() {
           staffById={staffById}
           dailyAttendance={store.dailyAttendance}
           onAddStaffToAttendance={addStaffToAttendance}
-          onSetAttendanceStatus={setDailyAttendanceStatus}
+          onCheckInCapture={checkInStaffAttendance}
+          onCheckOutCapture={checkOutStaffAttendance}
+          onMarkAbsent={markAbsentAttendance}
           onDeleteAttendanceMark={(staffId, isoDate) => {
-            const st = store.dailyAttendance[String(staffId)]?.[isoDate];
+            const rec = store.dailyAttendance[String(staffId)]?.[isoDate];
             const sp = staffById.get(staffId);
             askPasswordToMoveToTrash(
               'Delete Attendance Mark?',
               `Enter Admin Password to move ID #${staffId} (${
                 sp ? formatEmployeeDisplayName(sp.fullName, sp.nickname) : 'Staff'
-              }) "${st}" on ${isoDate} to Recently Deleted.`,
+              }) "${rec?.status || ''}" on ${isoDate} to Recently Deleted.`,
               () => deleteDailyAttendanceMark(staffId, isoDate)
             );
           }}
@@ -383,8 +393,12 @@ export default function App() {
         <GoogleSheetsSettingsView
           settings={store.settings}
           syncStatus={syncStatus}
+          dbSyncStatus={dbSyncStatus}
+          dbSyncMessage={dbSyncMessage}
           onUpdateSettings={updateSettings}
           onSyncNow={syncNow}
+          onSyncDbNow={syncDbNow}
+          onPullFromDb={pullFromDbNow}
           onExportJson={exportJsonBackup}
           onImportJson={importJsonBackup}
         />

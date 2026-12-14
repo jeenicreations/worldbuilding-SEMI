@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { CalendarDays, X } from 'lucide-react';
-import { AttendanceStatus, EarningsEmployee, SalaryPayout, StaffProfile } from '../types';
+import { AttendanceRecord, EarningsEmployee, SalaryPayout, StaffProfile } from '../types';
 import { formatStatementDate } from '../utils/calendar2026';
 import { formatINR } from '../utils/format';
 import { EmployeeBadge } from './EmployeeBadge';
@@ -11,7 +11,7 @@ interface StatementRow {
   incentive: number;
   salaryTaken: number;
   payoutNotes: string[];
-  attendance?: AttendanceStatus;
+  attendance?: AttendanceRecord;
 }
 
 interface EmployeeStatementModalProps {
@@ -21,7 +21,7 @@ interface EmployeeStatementModalProps {
   staffProfile?: StaffProfile | null;
   dailyEarningsMap: Record<string, number>;
   dailyIncentivesMap: Record<string, number>;
-  dailyAttendanceMap: Record<string, AttendanceStatus>;
+  dailyAttendanceMap: Record<string, AttendanceRecord>;
   payouts: SalaryPayout[];
   onOpenStaffProfile?: (staffId: number) => void;
 }
@@ -170,17 +170,29 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                       </td>
                       <td className="py-2.5 px-3">
                         {r.attendance ? (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                              r.attendance === 'Present'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : r.attendance === 'Half Day'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
-                            }`}
-                          >
-                            {r.attendance}
-                          </span>
+                          <div className="space-y-0.5">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                r.attendance.status === 'Present'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : r.attendance.status === 'Half Day'
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              {r.attendance.status}
+                            </span>
+                            {(r.attendance.checkInTime || r.attendance.checkOutTime) && (
+                              <div className="text-[11px] text-slate-500 tabular-nums">
+                                {r.attendance.checkInTime ? `In: ${r.attendance.checkInTime}` : ''}
+                                {r.attendance.checkInTime && r.attendance.checkOutTime ? ' • ' : ''}
+                                {r.attendance.checkOutTime ? `Out: ${r.attendance.checkOutTime}` : ''}
+                                {r.attendance.totalDuration && r.attendance.totalDuration !== '—'
+                                  ? ` (${r.attendance.totalDuration})`
+                                  : ''}
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-slate-400">—</span>
                         )}

@@ -1,5 +1,16 @@
 export type AttendanceStatus = 'Present' | 'Half Day' | 'Absent';
 
+export interface AttendanceRecord {
+  status: AttendanceStatus;
+  checkInTime?: string; // e.g., '09:32 AM'
+  checkInPhoto?: string; // Base64 JPEG (0.7 quality)
+  checkInTimestamp?: string; // ISO timestamp for accurate duration math
+  checkOutTime?: string; // e.g., '06:15 PM'
+  checkOutPhoto?: string; // Base64 JPEG (0.7 quality)
+  checkOutTimestamp?: string; // ISO timestamp
+  totalDuration?: string; // e.g., '8h 43m'
+}
+
 export type MaritalStatus = 'Unmarried' | 'Married';
 
 export type DegreeStatus =
@@ -133,7 +144,7 @@ export interface AppDataStore {
   dailyEarnings: Record<string, Record<string, number>>;
   dailyIncentives: Record<string, Record<string, number>>;
   attendanceRoster: AttendanceRosterEntry[];
-  dailyAttendance: Record<string, Record<string, AttendanceStatus>>;
+  dailyAttendance: Record<string, Record<string, AttendanceRecord>>;
   salaryPayouts: SalaryPayout[];
   oldEmployees: OldEmployeeRecord[];
   recentlyDeleted: RecentlyDeletedItem[];
@@ -142,3 +153,12 @@ export interface AppDataStore {
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'not-configured';
+
+export type DbSyncStatus =
+  | 'checking'
+  | 'synced'
+  | 'syncing'
+  | 'not-configured'
+  | 'offline'
+  | 'error';
+

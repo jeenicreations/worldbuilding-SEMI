@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppDataStore,
   AppSettings,
+  AttendanceRecord,
   AttendanceRosterEntry,
   AttendanceStatus,
+  DbSyncStatus,
   EarningsEmployee,
   OldEmployeeRecord,
   RecentlyDeletedItem,
@@ -11,6 +13,15 @@ import {
   StaffProfile,
   SyncStatus,
 } from '../types';
+import {
+  fetchStoreFromBackend,
+  pushStoreToBackend,
+} from '../utils/backendApi';
+import {
+  computeWorkingDuration,
+  formatISTTimeOnly,
+  getISTHour24,
+} from '../utils/calendar2026';
 import { assignUniqueEmployeeColor } from '../utils/colors';
 import { formatEmployeeDisplayName } from '../utils/format';
 import { buildGoogleSheetsPayload, pushToGoogleSheets } from '../utils/googleSheets';
@@ -38,6 +49,26 @@ const DEFAULT_STORE: AppDataStore = {
   },
 };
 
+function normalizeDailyAttendanceMap(
+  raw: unknown
+): Record<string, Record<string, AttendanceRecord>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, Record<string, AttendanceRecord>> = {};
+  for (const [staffId, dateMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!dateMap || typeof dateMap !== 'object') continue;
+    const cleanDates: Record<string, AttendanceRecord> = {};
+    for (const [isoDate, val] of Object.entries(dateMap as Record<string, unknown>)) {
+      if (typeof val === 'string') {
+        cleanDates[isoDate] = { status: val as AttendanceStatus };
+      } else if (val && typeof val === 'object' && 'status' in val) {
+        cleanDates[isoDate] = val as AttendanceRecord;
+      }
+    }
+    result[staffId] = cleanDates;
+  }
+  return result;
+}
+
 function loadInitialStore(): AppDataStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -54,7 +85,7 @@ function loadInitialStore(): AppDataStore {
       dailyEarnings: parsed.dailyEarnings && typeof parsed.dailyEarnings === 'object' ? parsed.dailyEarnings : {},
       dailyIncentives: parsed.dailyIncentives && typeof parsed.dailyIncentives === 'object' ? parsed.dailyIncentives : {},
       attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
-      dailyAttendance: parsed.dailyAttendance && typeof parsed.dailyAttendance === 'object' ? parsed.dailyAttendance : {},
+      dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
       salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
       oldEmployees: Array.isArray(parsed.oldEmployees) ? parsed.oldEmployees : [],
       recentlyDeleted: Array.isArray(parsed.recentlyDeleted) ? parsed.recentlyDeleted : [],
@@ -96,14 +127,31 @@ export function isVisibleInMonth(
   return selectedMonthKey <= resignedMonth;
 }
 
+function storeHasDomainData(s: AppDataStore): boolean {
+  return (
+    s.staffProfiles.length > 0 ||
+    s.earningsRoster.length > 0 ||
+    s.attendanceRoster.length > 0 ||
+    s.salaryPayouts.length > 0 ||
+    s.oldEmployees.length > 0 ||
+    s.recentlyDeleted.length > 0 ||
+    s.idSequenceCounter > 0
+  );
+}
+
 export function useAppStore() {
   const [store, setStore] = useState<AppDataStore>(() => loadInitialStore());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     loadInitialStore().settings.googleSheetsUrl ? 'idle' : 'not-configured'
   );
   const [syncMessage, setSyncMessage] = useState<string>('');
+  const [dbSyncStatus, setDbSyncStatus] = useState<DbSyncStatus>('checking');
+  const [dbSyncMessage, setDbSyncMessage] = useState<string>('');
   const syncTimerRef = useRef<number | null>(null);
+  const dbTimerRef = useRef<number | null>(null);
   const isFirstRenderRef = useRef(true);
+  const dbReadyRef = useRef(false);
+  const skipNextDbPushRef = useRef(false);
 
   // Instantaneous localStorage persistence on every state change
   useEffect(() => {
@@ -113,6 +161,129 @@ export function useAppStore() {
       console.error('Failed to persist to localStorage:', err);
     }
   }, [store]);
+
+  // Initial MongoDB hydration (pull remote store if non-empty; otherwise push local store if non-empty)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetchStoreFromBackend();
+      if (cancelled) return;
+
+      if (res.ok && res.store) {
+        const remoteHasData = storeHasDomainData(res.store);
+        const localHasData = storeHasDomainData(store);
+
+        if (remoteHasData) {
+          skipNextDbPushRef.current = true;
+          setStore(res.store);
+          setDbSyncStatus('synced');
+          setDbSyncMessage('Loaded from MongoDB');
+        } else if (localHasData) {
+          setDbSyncStatus('syncing');
+          const pushRes = await pushStoreToBackend(store);
+          if (!cancelled) {
+            if (pushRes.ok) {
+              setDbSyncStatus('synced');
+              setDbSyncMessage('Migrated local data to MongoDB');
+            } else {
+              setDbSyncStatus('error');
+              setDbSyncMessage(pushRes.error || 'Failed to push local data to MongoDB');
+            }
+          }
+        } else {
+          setDbSyncStatus('synced');
+          setDbSyncMessage('Connected to MongoDB');
+        }
+      } else if (res.code === 'MONGO_NOT_CONFIGURED') {
+        setDbSyncStatus('not-configured');
+        setDbSyncMessage(res.error || 'MONGODB_URI not configured');
+      } else {
+        setDbSyncStatus('offline');
+        setDbSyncMessage(res.error || 'Backend server offline — using localStorage');
+      }
+
+      dbReadyRef.current = true;
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 500ms debounced MongoDB auto-sync on any state change after initial hydration
+  useEffect(() => {
+    if (!dbReadyRef.current) return;
+    if (skipNextDbPushRef.current) {
+      skipNextDbPushRef.current = false;
+      return;
+    }
+    if (dbSyncStatus === 'not-configured') return;
+
+    if (dbTimerRef.current) {
+      window.clearTimeout(dbTimerRef.current);
+    }
+
+    setDbSyncStatus('syncing');
+    dbTimerRef.current = window.setTimeout(async () => {
+      const res = await pushStoreToBackend(store);
+      if (res.ok) {
+        setDbSyncStatus('synced');
+        setDbSyncMessage('Saved to MongoDB');
+      } else if (res.code === 'MONGO_NOT_CONFIGURED') {
+        setDbSyncStatus('not-configured');
+        setDbSyncMessage(res.error || 'MONGODB_URI not configured');
+      } else {
+        setDbSyncStatus('offline');
+        setDbSyncMessage(res.error || 'Could not reach Express/MongoDB backend');
+      }
+    }, 500);
+
+    return () => {
+      if (dbTimerRef.current) {
+        window.clearTimeout(dbTimerRef.current);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
+  const syncDbNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    setDbSyncStatus('syncing');
+    const res = await pushStoreToBackend(store);
+    if (res.ok) {
+      setDbSyncStatus('synced');
+      setDbSyncMessage('Synced to MongoDB');
+      return { ok: true, message: 'All 2026 records saved to MongoDB.' };
+    }
+    if (res.code === 'MONGO_NOT_CONFIGURED') {
+      setDbSyncStatus('not-configured');
+    } else {
+      setDbSyncStatus('error');
+    }
+    const msg = res.error || 'MongoDB sync failed.';
+    setDbSyncMessage(msg);
+    return { ok: false, message: msg };
+  }, [store]);
+
+  const pullFromDbNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    setDbSyncStatus('checking');
+    const res = await fetchStoreFromBackend();
+    if (res.ok && res.store) {
+      skipNextDbPushRef.current = true;
+      setStore(res.store);
+      setDbSyncStatus('synced');
+      setDbSyncMessage('Pulled fresh data from MongoDB');
+      return { ok: true, message: 'Loaded latest records from MongoDB.' };
+    }
+    if (res.code === 'MONGO_NOT_CONFIGURED') {
+      setDbSyncStatus('not-configured');
+    } else {
+      setDbSyncStatus('error');
+    }
+    const msg = res.error || 'Could not load from MongoDB.';
+    setDbSyncMessage(msg);
+    return { ok: false, message: msg };
+  }, []);
 
   // 800ms debounced Google Sheets background sync on data changes
   useEffect(() => {
@@ -575,10 +746,10 @@ export function useAppStore() {
           const staff = prev.staffProfiles.find((s) => s.id === staffId);
           const attMap = prev.dailyAttendance[String(staffId)] || {};
           const counts = Object.values(attMap).reduce(
-            (acc, st) => {
-              if (st === 'Present') acc.present += 1;
-              else if (st === 'Half Day') acc.halfDay += 1;
-              else if (st === 'Absent') acc.absent += 1;
+            (acc, rec) => {
+              if (rec.status === 'Present') acc.present += 1;
+              else if (rec.status === 'Half Day') acc.halfDay += 1;
+              else if (rec.status === 'Absent') acc.absent += 1;
               return acc;
             },
             { present: 0, halfDay: 0, absent: 0 }
@@ -712,28 +883,109 @@ export function useAppStore() {
     [store.attendanceRoster, store.staffProfiles]
   );
 
-  const setDailyAttendanceStatus = useCallback(
-    (staffId: number, isoDate: string, status: AttendanceStatus) => {
+  const checkInStaffAttendance = useCallback(
+    (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date = new Date()) => {
       const key = String(staffId);
-      setStore((prev) => ({
-        ...prev,
-        dailyAttendance: {
-          ...prev.dailyAttendance,
-          [key]: {
-            ...(prev.dailyAttendance[key] || {}),
-            [isoDate]: status,
+      const checkInTime = formatISTTimeOnly(capturedAt);
+      const checkInTimestamp = capturedAt.toISOString();
+
+      setStore((prev) => {
+        const existing = prev.dailyAttendance[key]?.[isoDate];
+        let nextStatus: AttendanceStatus = 'Present';
+        let totalDuration = existing?.totalDuration;
+
+        if (existing?.checkOutTimestamp) {
+          const dur = computeWorkingDuration(checkInTimestamp, existing.checkOutTimestamp);
+          totalDuration = dur.label;
+          const outHour = getISTHour24(new Date(existing.checkOutTimestamp));
+          if (dur.totalMinutes < 300 || outHour < 12) {
+            nextStatus = 'Half Day';
+          }
+        }
+
+        const nextRecord: AttendanceRecord = {
+          ...(existing?.status === 'Absent' ? {} : existing),
+          status: nextStatus,
+          checkInTime,
+          checkInPhoto: photoDataUrl,
+          checkInTimestamp,
+          totalDuration,
+        };
+
+        return {
+          ...prev,
+          dailyAttendance: {
+            ...prev.dailyAttendance,
+            [key]: {
+              ...(prev.dailyAttendance[key] || {}),
+              [isoDate]: nextRecord,
+            },
           },
-        },
-      }));
+        };
+      });
     },
     []
   );
 
+  const checkOutStaffAttendance = useCallback(
+    (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date = new Date()) => {
+      const key = String(staffId);
+      const checkOutTime = formatISTTimeOnly(capturedAt);
+      const checkOutTimestamp = capturedAt.toISOString();
+      const checkOutHourIST = getISTHour24(capturedAt);
+
+      setStore((prev) => {
+        const existing = prev.dailyAttendance[key]?.[isoDate];
+        const dur = computeWorkingDuration(existing?.checkInTimestamp, checkOutTimestamp);
+
+        // If leaving before afternoon (< 12:00 PM IST) or working < 5 hours (< 300 mins), switch to Half Day
+        const isHalfDay =
+          checkOutHourIST < 12 ||
+          (Boolean(existing?.checkInTimestamp) && dur.totalMinutes < 300);
+
+        const nextRecord: AttendanceRecord = {
+          ...(existing?.status === 'Absent' ? {} : existing),
+          status: isHalfDay ? 'Half Day' : 'Present',
+          checkOutTime,
+          checkOutPhoto: photoDataUrl,
+          checkOutTimestamp,
+          totalDuration: existing?.checkInTimestamp ? dur.label : '—',
+        };
+
+        return {
+          ...prev,
+          dailyAttendance: {
+            ...prev.dailyAttendance,
+            [key]: {
+              ...(prev.dailyAttendance[key] || {}),
+              [isoDate]: nextRecord,
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const markAbsentAttendance = useCallback((staffId: number, isoDate: string) => {
+    const key = String(staffId);
+    setStore((prev) => ({
+      ...prev,
+      dailyAttendance: {
+        ...prev.dailyAttendance,
+        [key]: {
+          ...(prev.dailyAttendance[key] || {}),
+          [isoDate]: { status: 'Absent' },
+        },
+      },
+    }));
+  }, []);
+
   const deleteDailyAttendanceMark = useCallback((staffId: number, isoDate: string) => {
     const key = String(staffId);
     setStore((prev) => {
-      const status = prev.dailyAttendance[key]?.[isoDate];
-      if (!status) return prev;
+      const record = prev.dailyAttendance[key]?.[isoDate];
+      if (!record) return prev;
       const staff = prev.staffProfiles.find((s) => s.id === staffId);
       const nextMap = { ...(prev.dailyAttendance[key] || {}) };
       delete nextMap[isoDate];
@@ -744,9 +996,9 @@ export function useAppStore() {
         deletedAt: new Date().toISOString(),
         recordDate: isoDate,
         label: staff
-          ? `ID #${staff.id} ${formatEmployeeDisplayName(staff.fullName, staff.nickname)} — Marked "${status}"`
-          : `Staff #${staffId} — Marked "${status}"`,
-        originalData: { staffId, isoDate, status },
+          ? `ID #${staff.id} ${formatEmployeeDisplayName(staff.fullName, staff.nickname)} — "${record.status}"${record.checkInTime ? ` (In: ${record.checkInTime})` : ''}`
+          : `Staff #${staffId} — "${record.status}"`,
+        originalData: { staffId, isoDate, record },
       };
 
       return {
@@ -878,11 +1130,13 @@ export function useAppStore() {
           },
         };
       } else if (item.category === 'Attendance Mark') {
-        const { staffId, isoDate, status } = data as {
+        const { staffId, isoDate, record, status } = data as {
           staffId: number;
           isoDate: string;
-          status: AttendanceStatus;
+          record?: AttendanceRecord;
+          status?: AttendanceStatus;
         };
+        const restoredRecord: AttendanceRecord = record || { status: status || 'Present' };
         const key = String(staffId);
         next = {
           ...next,
@@ -890,7 +1144,7 @@ export function useAppStore() {
             ...next.dailyAttendance,
             [key]: {
               ...(next.dailyAttendance[key] || {}),
-              [isoDate]: status,
+              [isoDate]: restoredRecord,
             },
           },
         };
@@ -927,7 +1181,7 @@ export function useAppStore() {
       } else if (item.category === 'Attendance Roster Entry') {
         const { entry, attendanceMap } = data as {
           entry: AttendanceRosterEntry;
-          attendanceMap: Record<string, AttendanceStatus>;
+          attendanceMap: Record<string, AttendanceRecord>;
         };
         const key = String(entry.staffId);
         next = {
@@ -938,7 +1192,10 @@ export function useAppStore() {
           ],
           dailyAttendance: {
             ...next.dailyAttendance,
-            [key]: { ...(attendanceMap || {}), ...(next.dailyAttendance[key] || {}) },
+            [key]: {
+              ...normalizeDailyAttendanceMap({ [key]: attendanceMap })[key],
+              ...(next.dailyAttendance[key] || {}),
+            },
           },
         };
       }
@@ -983,7 +1240,7 @@ export function useAppStore() {
         dailyEarnings: parsed.dailyEarnings || {},
         dailyIncentives: parsed.dailyIncentives || {},
         attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
-        dailyAttendance: parsed.dailyAttendance || {},
+        dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
         salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
         oldEmployees: Array.isArray(parsed.oldEmployees) ? parsed.oldEmployees : [],
         recentlyDeleted: Array.isArray(parsed.recentlyDeleted) ? parsed.recentlyDeleted : [],
@@ -1021,6 +1278,10 @@ export function useAppStore() {
     syncStatus,
     syncMessage,
     syncNow,
+    dbSyncStatus,
+    dbSyncMessage,
+    syncDbNow,
+    pullFromDbNow,
     addStaffProfile,
     updateStaffProfile,
     deleteStaffProfile,
@@ -1033,7 +1294,9 @@ export function useAppStore() {
     deleteEarningsEmployee,
     resignEmployee,
     addStaffToAttendance,
-    setDailyAttendanceStatus,
+    checkInStaffAttendance,
+    checkOutStaffAttendance,
+    markAbsentAttendance,
     deleteDailyAttendanceMark,
     deleteAttendanceRosterEntry,
     addSalaryPayout,

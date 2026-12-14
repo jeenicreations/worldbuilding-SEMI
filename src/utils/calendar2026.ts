@@ -181,3 +181,52 @@ export function calculateAgeFromDOB(dob: string): number | null {
   }
   return age >= 0 && age <= 120 ? age : null;
 }
+
+export function formatISTTimeOnly(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(date);
+  } catch {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+}
+
+export function getISTHour24(date: Date = new Date()): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      hour12: false,
+    }).formatToParts(date);
+    const hourStr = parts.find((p) => p.type === 'hour')?.value || '12';
+    const n = Number(hourStr);
+    return Number.isFinite(n) ? n % 24 : 12;
+  } catch {
+    return date.getHours();
+  }
+}
+
+export function computeWorkingDuration(
+  checkInIso?: string,
+  checkOutIso?: string
+): { label: string; totalMinutes: number } {
+  if (!checkInIso || !checkOutIso) {
+    return { label: '—', totalMinutes: 0 };
+  }
+  const start = new Date(checkInIso).getTime();
+  const end = new Date(checkOutIso).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return { label: '0m', totalMinutes: 0 };
+  }
+  const totalMinutes = Math.round((end - start) / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours <= 0) return { label: `${mins}m`, totalMinutes };
+  if (mins === 0) return { label: `${hours}h 00m`, totalMinutes };
+  return { label: `${hours}h ${String(mins).padStart(2, '0')}m`, totalMinutes };
+}
+

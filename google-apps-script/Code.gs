@@ -60,6 +60,9 @@ function doPost(e) {
       'Employee Name',
       'Nickname',
       'Attendance Status',
+      'Check-In Time (IST)',
+      'Check-Out Time (IST)',
+      'Total Duration',
     ]);
 
     // 4. Staff Personal Details
