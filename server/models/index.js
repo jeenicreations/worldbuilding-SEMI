@@ -10,6 +10,8 @@ const StaffProfileSchema = new mongoose.Schema(
     mobileDeviceBrand: { type: String, default: '' },
     mobileDeviceModel: { type: String, default: '' },
     aadhaar: { type: String, default: '' },
+    aadhaarFrontPhoto: { type: String, default: '' },
+    aadhaarBackPhoto: { type: String, default: '' },
     fatherPhone: { type: String, default: '' },
     villageCity: { type: String, default: '' },
     address: { type: String, default: '' },
@@ -66,6 +68,32 @@ const DailyIncentiveSchema = new mongoose.Schema(
 );
 DailyIncentiveSchema.index({ employeeId: 1, isoDate: 1 }, { unique: true });
 
+const EditorProfileSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    fullName: { type: String, required: true },
+    nickname: { type: String, required: true },
+    staffId: { type: Number, default: null },
+    phone: { type: String, default: '' },
+    colorHex: { type: String, required: true },
+    status: { type: String, enum: ['active', 'resigned'], default: 'active' },
+    resignedDate: { type: String },
+    resignedMonth: { type: String },
+    createdAt: { type: String, required: true },
+  },
+  { versionKey: false, collection: 'editors_roster' }
+);
+
+const DailyVideoSchema = new mongoose.Schema(
+  {
+    editorId: { type: String, required: true },
+    isoDate: { type: String, required: true },
+    count: { type: Number, required: true },
+  },
+  { versionKey: false, collection: 'daily_videos' }
+);
+DailyVideoSchema.index({ editorId: 1, isoDate: 1 }, { unique: true });
+
 const AttendanceRosterSchema = new mongoose.Schema(
   {
     staffId: { type: Number, required: true, unique: true, index: true },
@@ -81,7 +109,7 @@ const DailyAttendanceSchema = new mongoose.Schema(
   {
     staffId: { type: String, required: true },
     isoDate: { type: String, required: true },
-    status: { type: String, enum: ['Present', 'Half Day', 'Absent'], required: true },
+    status: { type: String, enum: ['Present', 'Absent'], required: true },
     checkInTime: { type: String },
     checkInPhoto: { type: String },
     checkInTimestamp: { type: String },
@@ -99,6 +127,7 @@ const SalaryPayoutSchema = new mongoose.Schema(
     id: { type: String, required: true, unique: true, index: true },
     employeeId: { type: String, required: true, index: true },
     date: { type: String, required: true },
+    salaryForMonth: { type: String },
     amount: { type: Number, required: true },
     note: { type: String, default: '' },
     timestamp: { type: String, required: true },
@@ -109,7 +138,7 @@ const SalaryPayoutSchema = new mongoose.Schema(
 const OldEmployeeSchema = new mongoose.Schema(
   {
     archiveId: { type: String, required: true, unique: true, index: true },
-    source: { type: String, enum: ['earnings', 'staff', 'attendance'], required: true },
+    source: { type: String, enum: ['earnings', 'staff', 'attendance', 'editors'], required: true },
     employeeId: { type: String, required: true },
     staffId: { type: Number, default: null },
     fullName: { type: String, required: true },
@@ -162,6 +191,12 @@ export const DailyEarningModel =
 
 export const DailyIncentiveModel =
   mongoose.models.DailyIncentive || mongoose.model('DailyIncentive', DailyIncentiveSchema);
+
+export const EditorProfileModel =
+  mongoose.models.EditorProfile || mongoose.model('EditorProfile', EditorProfileSchema);
+
+export const DailyVideoModel =
+  mongoose.models.DailyVideo || mongoose.model('DailyVideo', DailyVideoSchema);
 
 export const AttendanceRosterModel =
   mongoose.models.AttendanceRoster || mongoose.model('AttendanceRoster', AttendanceRosterSchema);

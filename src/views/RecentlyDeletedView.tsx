@@ -58,7 +58,9 @@ export const RecentlyDeletedView: React.FC<RecentlyDeletedViewProps> = ({
                   )}
                   {typeof item.amount === 'number' && item.amount > 0 && (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
-                      {formatINR(item.amount)}
+                      {item.category === 'Daily Video Count' || item.category === 'Editor'
+                        ? `${item.amount} ${item.amount === 1 ? 'video' : 'videos'}`
+                        : formatINR(item.amount)}
                     </span>
                   )}
                 </div>

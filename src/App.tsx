@@ -10,6 +10,7 @@ import { TakeSalaryModal } from './components/TakeSalaryModal';
 import { useAppStore } from './store/useAppStore';
 import {
   EarningsEmployee,
+  EditorProfile,
   NavSection,
   OldEmployeeRecord,
   RecentlyDeletedItem,
@@ -23,8 +24,10 @@ import {
 } from './utils/calendar2026';
 import { formatEmployeeDisplayName, formatINR } from './utils/format';
 import { downloadDailyPdfReport } from './utils/pdfReport';
+import { installGlobalTapSoundListener } from './utils/sound';
 import { DailyEarningsView } from './views/DailyEarningsView';
 import { DailyIncentivesView } from './views/DailyIncentivesView';
+import { EditorsVideosView } from './views/EditorsVideosView';
 import { GoogleSheetsSettingsView } from './views/GoogleSheetsSettingsView';
 import { OldEmployeesView } from './views/OldEmployeesView';
 import { RecentlyDeletedView } from './views/RecentlyDeletedView';
@@ -44,7 +47,8 @@ interface ResignPromptState {
   target:
     | { type: 'earnings'; employeeId: string }
     | { type: 'staff'; staffId: number }
-    | { type: 'attendance'; staffId: number };
+    | { type: 'attendance'; staffId: number }
+    | { type: 'editors'; editorId: string };
   label: string;
   hasLinked: boolean;
 }
@@ -100,9 +104,13 @@ export default function App() {
     addStaffToAttendance,
     checkInStaffAttendance,
     checkOutStaffAttendance,
-    markAbsentAttendance,
     deleteDailyAttendanceMark,
     deleteAttendanceRosterEntry,
+    addEditorProfile,
+    linkEditorToStaff,
+    setDailyVideoCount,
+    deleteDailyVideoCount,
+    deleteEditorProfile,
     addSalaryPayout,
     deleteSalaryPayout,
     restoreDeletedItem,
@@ -115,6 +123,11 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('daily-earnings');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIST2026());
   const [pdfToast, setPdfToast] = useState<string | null>(null);
+
+  // Install global tactile UI tap sound listener once
+  useEffect(() => {
+    return installGlobalTapSoundListener();
+  }, []);
 
   const handleDownloadPdf = useCallback(
     (isoDate: string) => {
@@ -133,6 +146,7 @@ export default function App() {
     const hasAnyRecords =
       store.staffProfiles.length > 0 ||
       store.earningsRoster.length > 0 ||
+      (store.editorsRoster || []).length > 0 ||
       store.attendanceRoster.length > 0 ||
       store.salaryPayouts.length > 0;
 
@@ -158,6 +172,7 @@ export default function App() {
         const hasAnyRecords =
           store.staffProfiles.length > 0 ||
           store.earningsRoster.length > 0 ||
+          (store.editorsRoster || []).length > 0 ||
           store.attendanceRoster.length > 0 ||
           store.salaryPayouts.length > 0;
         if (hasAnyRecords && !downloaded.has(todayIso)) {
@@ -191,6 +206,7 @@ export default function App() {
 
   const [statementTarget, setStatementTarget] = useState<{
     employee: EarningsEmployee | null;
+    editor: EditorProfile | null;
     staffProfile: StaffProfile | null;
   } | null>(null);
 
@@ -248,24 +264,43 @@ export default function App() {
 
   const openStatementForEarningsEmp = (emp: EarningsEmployee) => {
     const staff = emp.staffId !== null ? staffById.get(emp.staffId) || null : null;
-    setStatementTarget({ employee: emp, staffProfile: staff });
+    const editor =
+      emp.staffId !== null
+        ? (store.editorsRoster || []).find((ed) => ed.staffId === emp.staffId) || null
+        : null;
+    setStatementTarget({ employee: emp, editor, staffProfile: staff });
+  };
+
+  const openStatementForEditor = (ed: EditorProfile) => {
+    const staff = ed.staffId !== null ? staffById.get(ed.staffId) || null : null;
+    const linkedEmp =
+      ed.staffId !== null
+        ? store.earningsRoster.find((e) => e.staffId === ed.staffId) || null
+        : null;
+    setStatementTarget({ employee: linkedEmp, editor: ed, staffProfile: staff });
   };
 
   const openStatementForStaff = (staff: StaffProfile) => {
     const linkedEmp = store.earningsRoster.find((e) => e.staffId === staff.id) || null;
-    setStatementTarget({ employee: linkedEmp, staffProfile: staff });
+    const linkedEd = (store.editorsRoster || []).find((ed) => ed.staffId === staff.id) || null;
+    setStatementTarget({ employee: linkedEmp, editor: linkedEd, staffProfile: staff });
   };
 
   const openStatementForArchive = (rec: OldEmployeeRecord) => {
     const emp = earningsEmpById.get(rec.employeeId) || null;
+    const ed = (store.editorsRoster || []).find((x) => x.id === rec.employeeId) || null;
     const staff = rec.staffId !== null ? staffById.get(rec.staffId) || null : null;
-    setStatementTarget({ employee: emp, staffProfile: staff });
+    setStatementTarget({ employee: emp, editor: ed, staffProfile: staff });
   };
 
   // Resolve statement maps cleanly
   const statementEmpId = statementTarget?.employee?.id || '';
+  const statementEditorId = statementTarget?.editor?.id || '';
   const statementStaffId =
-    statementTarget?.staffProfile?.id ?? statementTarget?.employee?.staffId ?? null;
+    statementTarget?.staffProfile?.id ??
+    statementTarget?.employee?.staffId ??
+    statementTarget?.editor?.staffId ??
+    null;
 
   return (
     <AppShell
@@ -358,6 +393,51 @@ export default function App() {
         />
       )}
 
+      {activeSection === 'editors-videos' && (
+        <EditorsVideosView
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          editorsRoster={store.editorsRoster || []}
+          staffById={staffById}
+          staffProfiles={store.staffProfiles}
+          dailyVideos={store.dailyVideos || {}}
+          onAddEditor={addEditorProfile}
+          onLinkStaffId={linkEditorToStaff}
+          onSetDailyVideos={setDailyVideoCount}
+          onDeleteDailyVideo={(editorId, isoDate) => {
+            const cnt = store.dailyVideos?.[editorId]?.[isoDate] || 0;
+            const ed = (store.editorsRoster || []).find((x) => x.id === editorId);
+            askPasswordToMoveToTrash(
+              'Delete Video Count?',
+              `Enter Admin Password to move ${
+                ed ? formatEmployeeDisplayName(ed.fullName, ed.nickname) : 'this editor'
+              }'s ${cnt} video(s) on ${isoDate} to Recently Deleted.`,
+              () => deleteDailyVideoCount(editorId, isoDate)
+            );
+          }}
+          onDeleteEditor={(ed) =>
+            askPasswordToMoveToTrash(
+              'Delete Editor from Videos Log?',
+              `Enter Admin Password to move ${formatEmployeeDisplayName(
+                ed.fullName,
+                ed.nickname
+              )} and their video history to Recently Deleted.`,
+              () => deleteEditorProfile(ed.id)
+            )
+          }
+          onResignEditor={(ed) =>
+            setResignPrompt({
+              target: { type: 'editors', editorId: ed.id },
+              label: formatEmployeeDisplayName(ed.fullName, ed.nickname),
+              hasLinked: ed.staffId !== null,
+            })
+          }
+          onOpenStatement={openStatementForEditor}
+          onOpenStaffProfile={openStaffProfileById}
+          onDownloadPdf={handleDownloadPdf}
+        />
+      )}
+
       {activeSection === 'staff-attendance' && (
         <StaffAttendanceView
           selectedDate={selectedDate}
@@ -369,7 +449,6 @@ export default function App() {
           onAddStaffToAttendance={addStaffToAttendance}
           onCheckInCapture={checkInStaffAttendance}
           onCheckOutCapture={checkOutStaffAttendance}
-          onMarkAbsent={markAbsentAttendance}
           onDeleteAttendanceMark={(staffId, isoDate) => {
             const rec = store.dailyAttendance[String(staffId)]?.[isoDate];
             const sp = staffById.get(staffId);
@@ -470,10 +549,21 @@ export default function App() {
       {activeSection === 'old-employees' && (
         <OldEmployeesView
           oldEmployees={store.oldEmployees}
+          staffProfiles={store.staffProfiles}
+          earningsRoster={store.earningsRoster}
+          editorsRoster={store.editorsRoster || []}
           staffById={staffById}
           dailyEarnings={store.dailyEarnings}
           dailyIncentives={store.dailyIncentives}
+          dailyVideos={store.dailyVideos || {}}
+          dailyAttendance={store.dailyAttendance}
           salaryPayouts={store.salaryPayouts}
+          onMoveStaffToOld={(staffId, resignedDate) =>
+            resignEmployee({ type: 'staff', staffId }, resignedDate, true)
+          }
+          onMoveEarningsEmpToOld={(employeeId, resignedDate) =>
+            resignEmployee({ type: 'earnings', employeeId }, resignedDate, true)
+          }
           onOpenStaffProfile={openStaffProfileById}
           onOpenStatementForArchive={openStatementForArchive}
         />
@@ -569,6 +659,7 @@ export default function App() {
         initialEmployee={takeSalaryEmp}
         earningsRoster={store.earningsRoster}
         staffById={staffById}
+        salaryPayouts={store.salaryPayouts}
         getBalanceForEmployee={getBalanceForEmployee}
         defaultDate={selectedDate}
         onClose={() => {
@@ -582,9 +673,11 @@ export default function App() {
         isOpen={Boolean(statementTarget)}
         onClose={() => setStatementTarget(null)}
         employee={statementTarget?.employee}
+        editor={statementTarget?.editor}
         staffProfile={statementTarget?.staffProfile}
         dailyEarningsMap={statementEmpId ? store.dailyEarnings[statementEmpId] || {} : {}}
         dailyIncentivesMap={statementEmpId ? store.dailyIncentives[statementEmpId] || {} : {}}
+        dailyVideosMap={statementEditorId ? store.dailyVideos?.[statementEditorId] || {} : {}}
         dailyAttendanceMap={
           statementStaffId !== null ? store.dailyAttendance[String(statementStaffId)] || {} : {}
         }

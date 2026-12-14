@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatISTTimeOnly } from '../utils/calendar2026';
+import { playShutterSound, playSuccessChime } from '../utils/sound';
 
 export type CameraCaptureMode = 'check-in' | 'check-out';
 
@@ -33,7 +34,8 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const [activeFacingMode, setActiveFacingMode] = useState<'user' | 'environment'>('user');
+  // Rear / Back camera ('environment') opens first by default
+  const [activeFacingMode, setActiveFacingMode] = useState<'user' | 'environment'>('environment');
   const [capturedPhoto, setCapturedPhoto] = useState<string>('');
   const [capturedAt, setCapturedAt] = useState<Date | null>(null);
   const [cameraError, setCameraError] = useState<string>('');
@@ -74,7 +76,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode },
+            video: { facingMode: { ideal: facingMode } },
             audio: false,
           });
         } catch (constraintErr) {
@@ -159,6 +161,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.65);
 
+    playShutterSound();
     setCapturedPhoto(jpegDataUrl);
     setCapturedAt(new Date());
     // Release camera hardware immediately once frame is captured
@@ -166,7 +169,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   };
 
   const handleFlipCamera = () => {
-    setActiveFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
+    setActiveFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
 
   const handleRetake = () => {
@@ -178,6 +181,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   const handleConfirmTick = () => {
     if (!capturedPhoto) return;
     const confirmTime = capturedAt || new Date();
+    playSuccessChime();
     stopStream();
     onConfirmCapture(capturedPhoto, confirmTime);
     onClose();
@@ -294,6 +298,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
               <button
                 type="button"
+                data-sound="custom"
                 onClick={handleConfirmTick}
                 aria-label="Confirm and Auto-Save Attendance"
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm cursor-pointer"
@@ -303,14 +308,14 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={handleFlipCamera}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer"
               >
                 <SwitchCamera className="h-4 w-4" />
-                Flip Camera ({activeFacingMode === 'user' ? 'Front' : 'Rear'})
+                {activeFacingMode === 'environment' ? 'Flip to Front Camera' : 'Flip to Back Camera'}
               </button>
 
               <button
@@ -325,6 +330,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
               <button
                 type="button"
+                data-sound="custom"
                 onClick={handleCapturePhoto}
                 disabled={Boolean(cameraError) || isStarting}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"

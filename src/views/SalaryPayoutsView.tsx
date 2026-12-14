@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, Wallet } from 'lucide-react';
 import { EmployeeBadge } from '../components/EmployeeBadge';
 import { EarningsEmployee, SalaryPayout, StaffProfile } from '../types';
-import { formatDateTimeIST, formatReadableDate } from '../utils/calendar2026';
+import { MONTHS_2026, formatDateTimeIST, formatReadableDate } from '../utils/calendar2026';
 import { formatINR } from '../utils/format';
 
 interface SalaryPayoutsViewProps {
@@ -245,6 +245,15 @@ export const SalaryPayoutsView: React.FC<SalaryPayoutsViewProps> = ({
                         <span className="text-sm font-semibold text-slate-700">{p.employeeId}</span>
                       )}
                       <div className="mt-1.5 text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                        {(() => {
+                          const mKey = p.salaryForMonth || p.date.slice(0, 7);
+                          const mMeta = MONTHS_2026.find((m) => m.key === mKey);
+                          return (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              For: {mMeta ? `${mMeta.shortName} 2026` : mKey}
+                            </span>
+                          );
+                        })()}
                         <span className="font-semibold text-slate-800">
                           {formatReadableDate(p.date)}
                         </span>

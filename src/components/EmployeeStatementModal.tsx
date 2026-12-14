@@ -1,6 +1,12 @@
 import React, { useMemo } from 'react';
 import { CalendarDays, X } from 'lucide-react';
-import { AttendanceRecord, EarningsEmployee, SalaryPayout, StaffProfile } from '../types';
+import {
+  AttendanceRecord,
+  EarningsEmployee,
+  EditorProfile,
+  SalaryPayout,
+  StaffProfile,
+} from '../types';
 import { formatStatementDate } from '../utils/calendar2026';
 import { formatINR } from '../utils/format';
 import { EmployeeBadge } from './EmployeeBadge';
@@ -9,6 +15,7 @@ interface StatementRow {
   isoDate: string;
   earning: number;
   incentive: number;
+  videosDone: number;
   salaryTaken: number;
   payoutNotes: string[];
   attendance?: AttendanceRecord;
@@ -18,9 +25,11 @@ interface EmployeeStatementModalProps {
   isOpen: boolean;
   onClose: () => void;
   employee?: EarningsEmployee | null;
+  editor?: EditorProfile | null;
   staffProfile?: StaffProfile | null;
   dailyEarningsMap: Record<string, number>;
   dailyIncentivesMap: Record<string, number>;
+  dailyVideosMap?: Record<string, number>;
   dailyAttendanceMap: Record<string, AttendanceRecord>;
   payouts: SalaryPayout[];
   onOpenStaffProfile?: (staffId: number) => void;
@@ -30,9 +39,11 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
   isOpen,
   onClose,
   employee,
+  editor,
   staffProfile,
   dailyEarningsMap,
   dailyIncentivesMap,
+  dailyVideosMap = {},
   dailyAttendanceMap,
   payouts,
   onOpenStaffProfile,
@@ -41,6 +52,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
     const dates = new Set<string>([
       ...Object.keys(dailyEarningsMap),
       ...Object.keys(dailyIncentivesMap),
+      ...Object.keys(dailyVideosMap),
       ...Object.keys(dailyAttendanceMap),
       ...payouts.map((p) => p.date),
     ]);
@@ -51,21 +63,31 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
       .map((isoDate) => {
         const earning = dailyEarningsMap[isoDate] || 0;
         const incentive = dailyIncentivesMap[isoDate] || 0;
+        const videosDone = dailyVideosMap[isoDate] || 0;
         const dayPayouts = payouts.filter((p) => p.date === isoDate);
         const salaryTaken = dayPayouts.reduce((s, p) => s + p.amount, 0);
         const payoutNotes = dayPayouts.map((p) => p.note).filter(Boolean);
         const attendance = dailyAttendanceMap[isoDate];
-        return { isoDate, earning, incentive, salaryTaken, payoutNotes, attendance };
+        return { isoDate, earning, incentive, videosDone, salaryTaken, payoutNotes, attendance };
       })
-      .filter((r) => r.earning > 0 || r.incentive > 0 || r.salaryTaken > 0 || Boolean(r.attendance));
-  }, [dailyEarningsMap, dailyIncentivesMap, dailyAttendanceMap, payouts]);
+      .filter(
+        (r) =>
+          r.earning > 0 ||
+          r.incentive > 0 ||
+          r.videosDone > 0 ||
+          r.salaryTaken > 0 ||
+          Boolean(r.attendance)
+      );
+  }, [dailyEarningsMap, dailyIncentivesMap, dailyVideosMap, dailyAttendanceMap, payouts]);
 
-  if (!isOpen || (!employee && !staffProfile)) return null;
+  if (!isOpen || (!employee && !editor && !staffProfile)) return null;
 
-  const fullName = employee?.fullName || staffProfile?.fullName || '';
-  const nickname = employee?.nickname || staffProfile?.nickname || '';
-  const colorHex = staffProfile?.colorHex || employee?.colorHex || '#2563EB';
-  const phone = employee?.phone || staffProfile?.phone || '';
+  const fullName = employee?.fullName || editor?.fullName || staffProfile?.fullName || '';
+  const nickname = employee?.nickname || editor?.nickname || staffProfile?.nickname || '';
+  const colorHex =
+    staffProfile?.colorHex || employee?.colorHex || editor?.colorHex || '#2563EB';
+  const phone = employee?.phone || editor?.phone || staffProfile?.phone || '';
+  const totalVideos = rows.reduce((s, r) => s + r.videosDone, 0);
 
   const totalEarnings = rows.reduce((s, r) => s + r.earning, 0);
   const totalIncentives = rows.reduce((s, r) => s + r.incentive, 0);
@@ -87,7 +109,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
               nickname={nickname}
               colorHex={colorHex}
               staffProfile={staffProfile}
-              staffId={employee?.staffId ?? staffProfile?.id ?? null}
+              staffId={employee?.staffId ?? editor?.staffId ?? staffProfile?.id ?? null}
               phone={phone}
               onOpenStaffProfile={onOpenStaffProfile}
             />
@@ -102,7 +124,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-6 py-4 bg-white border-b border-slate-100">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 px-6 py-4 bg-white border-b border-slate-100">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <div className="text-[11px] font-semibold text-slate-500 uppercase">Daily Earnings</div>
             <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
@@ -113,6 +135,12 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
             <div className="text-[11px] font-semibold text-blue-700 uppercase">Incentives</div>
             <div className="text-base font-bold text-blue-900 tabular-nums mt-0.5">
               {formatINR(totalIncentives)}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200">
+            <div className="text-[11px] font-semibold text-sky-700 uppercase">Videos Done</div>
+            <div className="text-base font-bold text-sky-900 tabular-nums mt-0.5">
+              {totalVideos}
             </div>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
@@ -127,7 +155,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
               {formatINR(totalSalaryTaken)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-slate-900 text-white col-span-2 sm:col-span-1">
+          <div className="p-3 rounded-xl bg-slate-900 text-white">
             <div className="text-[11px] font-semibold text-slate-300 uppercase">Balance Due</div>
             <div className="text-base font-bold tabular-nums mt-0.5">{formatINR(remaining)}</div>
           </div>
@@ -147,6 +175,7 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                     <th className="py-2.5 px-3 font-semibold">Date (2026)</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Earning</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Incentive</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Videos</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Salary Taken</th>
                     <th className="py-2.5 px-3 font-semibold">Attendance</th>
                     <th className="py-2.5 px-3 font-semibold">Payout Note</th>
@@ -165,6 +194,9 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                       <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-blue-700">
                         {r.incentive > 0 ? formatINR(r.incentive) : '—'}
                       </td>
+                      <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-sky-700">
+                        {r.videosDone > 0 ? r.videosDone : '—'}
+                      </td>
                       <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-rose-600">
                         {r.salaryTaken > 0 ? formatINR(r.salaryTaken) : '—'}
                       </td>
@@ -175,8 +207,6 @@ export const EmployeeStatementModal: React.FC<EmployeeStatementModalProps> = ({
                               className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
                                 r.attendance.status === 'Present'
                                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : r.attendance.status === 'Half Day'
-                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                   : 'bg-rose-50 text-rose-700 border border-rose-200'
                               }`}
                             >

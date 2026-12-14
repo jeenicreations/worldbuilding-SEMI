@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Smartphone, Upload, X } from 'lucide-react';
+import { Camera, CreditCard, Smartphone, Upload, X, ZoomIn } from 'lucide-react';
 import { DegreeStatus, MaritalStatus, StaffProfile } from '../types';
-import { calculateAgeFromDOB, getTodayIST2026 } from '../utils/calendar2026';
+import { calculateAgeFromDOB, formatReadableDate, getTodayIST2026 } from '../utils/calendar2026';
 import { cleanDigits, formatAadhaar } from '../utils/format';
-import { compressFacePhoto } from '../utils/image';
+import { compressDocumentPhoto, compressFacePhoto } from '../utils/image';
+import { playSuccessChime } from '../utils/sound';
+import { ModernDatePicker } from './ModernDatePicker';
 
 const MOBILE_BRAND_PRESETS = [
   'iPhone',
@@ -53,6 +55,9 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
   const [mobileDeviceBrand, setMobileDeviceBrand] = useState('Samsung');
   const [mobileDeviceModel, setMobileDeviceModel] = useState('');
   const [aadhaar, setAadhaar] = useState('');
+  const [aadhaarFrontPhoto, setAadhaarFrontPhoto] = useState('');
+  const [aadhaarBackPhoto, setAadhaarBackPhoto] = useState('');
+  const [zoomDocPhoto, setZoomDocPhoto] = useState<{ src: string; title: string } | null>(null);
   const [fatherPhone, setFatherPhone] = useState('');
   const [villageCity, setVillageCity] = useState('');
   const [address, setAddress] = useState('');
@@ -77,6 +82,8 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
       setMobileDeviceBrand(editingStaff.mobileDeviceBrand || 'Samsung');
       setMobileDeviceModel(editingStaff.mobileDeviceModel || '');
       setAadhaar(editingStaff.aadhaar);
+      setAadhaarFrontPhoto(editingStaff.aadhaarFrontPhoto || '');
+      setAadhaarBackPhoto(editingStaff.aadhaarBackPhoto || '');
       setFatherPhone(editingStaff.fatherPhone);
       setVillageCity(editingStaff.villageCity);
       setAddress(editingStaff.address);
@@ -96,6 +103,8 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
       setMobileDeviceBrand('Samsung');
       setMobileDeviceModel('');
       setAadhaar('');
+      setAadhaarFrontPhoto('');
+      setAadhaarBackPhoto('');
       setFatherPhone('');
       setVillageCity('');
       setAddress('');
@@ -131,6 +140,25 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
     }
   };
 
+  const handleAadhaarDocUpload = async (
+    side: 'front' | 'back',
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setPhotoBusy(true);
+    try {
+      const compressed = await compressDocumentPhoto(file);
+      if (side === 'front') setAadhaarFrontPhoto(compressed);
+      else setAadhaarBackPhoto(compressed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process Aadhaar image.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -151,6 +179,10 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
       setError('Aadhaar Number must be exactly 12 digits.');
       return;
     }
+    if (!aadhaarFrontPhoto || !aadhaarBackPhoto) {
+      setError('Both Aadhaar Card Front Side Photo and Back Side Photo are mandatory.');
+      return;
+    }
     if (fatherPhone && fatherPhone.length !== 10) {
       setError("Father's / Parent's Phone Number must be 10 digits.");
       return;
@@ -165,6 +197,8 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
         mobileDeviceBrand: mobileDeviceBrand.trim(),
         mobileDeviceModel: mobileDeviceModel.trim(),
         aadhaar,
+        aadhaarFrontPhoto,
+        aadhaarBackPhoto,
         fatherPhone,
         villageCity: villageCity.trim(),
         address: address.trim(),
@@ -184,6 +218,7 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
       setError(res.error || 'Could not save staff profile.');
       return;
     }
+    playSuccessChime();
     onClose();
   };
 
@@ -309,6 +344,111 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
               />
             </div>
 
+            {/* Mandatory Aadhaar Card Front & Back Side Photo Uploads */}
+            <div className="sm:col-span-2 p-3.5 rounded-2xl bg-violet-50/50 border border-violet-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-violet-950">
+                  <CreditCard className="h-3.5 w-3.5 text-violet-700" />
+                  Aadhaar Card Photos (Front &amp; Back Mandatory) *
+                </div>
+                <span className="text-[11px] font-medium text-violet-700">
+                  Auto-compressed for cloud sync
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Front Side */}
+                <div className="p-3 rounded-xl bg-white border border-violet-200 flex items-center gap-3">
+                  {aadhaarFrontPhoto ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomDocPhoto({
+                          src: aadhaarFrontPhoto,
+                          title: 'Aadhaar Card — Front Side',
+                        })
+                      }
+                      className="relative h-16 w-24 rounded-lg overflow-hidden border border-slate-300 shrink-0 group cursor-pointer"
+                    >
+                      <img
+                        src={aadhaarFrontPhoto}
+                        alt="Aadhaar Front"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 flex items-center justify-center">
+                        <ZoomIn className="h-4 w-4 text-white opacity-0 group-hover:opacity-100" />
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="h-16 w-24 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-semibold text-slate-400 shrink-0 text-center px-1">
+                      Front Side
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-xs font-bold text-slate-800">
+                      1. Aadhaar Front Side *
+                    </div>
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer">
+                      <Upload className="h-3 w-3" />
+                      {aadhaarFrontPhoto ? 'Replace Front' : 'Upload Front'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handleAadhaarDocUpload('front', e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Back Side */}
+                <div className="p-3 rounded-xl bg-white border border-violet-200 flex items-center gap-3">
+                  {aadhaarBackPhoto ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomDocPhoto({
+                          src: aadhaarBackPhoto,
+                          title: 'Aadhaar Card — Back Side',
+                        })
+                      }
+                      className="relative h-16 w-24 rounded-lg overflow-hidden border border-slate-300 shrink-0 group cursor-pointer"
+                    >
+                      <img
+                        src={aadhaarBackPhoto}
+                        alt="Aadhaar Back"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 flex items-center justify-center">
+                        <ZoomIn className="h-4 w-4 text-white opacity-0 group-hover:opacity-100" />
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="h-16 w-24 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-semibold text-slate-400 shrink-0 text-center px-1">
+                      Back Side
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-xs font-bold text-slate-800">
+                      2. Aadhaar Back Side *
+                    </div>
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer">
+                      <Upload className="h-3 w-3" />
+                      {aadhaarBackPhoto ? 'Replace Back' : 'Upload Back'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handleAadhaarDocUpload('back', e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Required Mobile Device Brand & Model */}
             <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
@@ -391,28 +531,34 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
             </div>
           </div>
 
-          {/* DOB, Age, Marital & Education */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date of Birth (DOB)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  value={dob}
-                  max="2015-12-31"
-                  onChange={(e) => setDob(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
-                />
-                {calculatedAge !== null && (
-                  <span className="shrink-0 px-2.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 whitespace-nowrap">
-                    {calculatedAge} Yrs
-                  </span>
-                )}
-              </div>
-            </div>
+          {/* Upgraded Modern Card Date Pickers + Marital & Education */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ModernDatePicker
+              label="Date of Birth (DOB)"
+              value={dob}
+              onChange={setDob}
+              minYear={1955}
+              maxYear={2015}
+              defaultOpenYear={2002}
+              badgeText={calculatedAge !== null ? `Age: ${calculatedAge} Years` : null}
+              placeholder="Choose Date of Birth..."
+              accent="violet"
+            />
 
+            <ModernDatePicker
+              label="Date of Joining (2026)"
+              value={joiningDate}
+              onChange={setJoiningDate}
+              minYear={2026}
+              maxYear={2026}
+              defaultOpenYear={2026}
+              badgeText={joiningDate ? `Joined: ${formatReadableDate(joiningDate)}` : null}
+              placeholder="Choose Joining Date..."
+              accent="emerald"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Marital Status
@@ -453,20 +599,6 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
                 value={courseSpecialization}
                 onChange={(e) => setCourseSpecialization(e.target.value)}
                 placeholder="e.g., B.Com, B.Tech, MPC"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date of Joining (2026)
-              </label>
-              <input
-                type="date"
-                min="2026-01-01"
-                max="2026-12-31"
-                value={joiningDate}
-                onChange={(e) => setJoiningDate(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
@@ -526,6 +658,7 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
             </button>
             <button
               type="submit"
+              data-sound="custom"
               className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
             >
               {editingStaff ? `Save Changes (ID #${displayId})` : `Create Staff (ID #${displayId})`}
@@ -533,6 +666,37 @@ export const StaffProfileFormModal: React.FC<StaffProfileFormModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Aadhaar Document Photo Zoom Modal */}
+      {zoomDocPhoto && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/80 p-4"
+          onClick={() => setZoomDocPhoto(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h4 className="font-bold text-slate-900 text-sm">{zoomDocPhoto.title}</h4>
+              <button
+                type="button"
+                onClick={() => setZoomDocPhoto(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-3 bg-slate-900">
+              <img
+                src={zoomDocPhoto.src}
+                alt={zoomDocPhoto.title}
+                className="w-full max-h-[70vh] object-contain rounded-xl mx-auto"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

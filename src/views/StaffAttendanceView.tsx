@@ -7,7 +7,6 @@ import {
   Search,
   Trash2,
   UserMinus,
-  UserX,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -16,7 +15,12 @@ import { EmployeeBadge } from '../components/EmployeeBadge';
 import { CameraCaptureMode, LiveCameraModal } from '../components/LiveCameraModal';
 import { isVisibleInMonth } from '../store/useAppStore';
 import { AttendanceRecord, AttendanceRosterEntry, StaffProfile } from '../types';
-import { getDayInfo2026, getMonthMetaFromIso } from '../utils/calendar2026';
+import {
+  DAYS_BY_MONTH,
+  getDayInfo2026,
+  getMonthMetaFromIso,
+  getTodayIST2026,
+} from '../utils/calendar2026';
 import { formatEmployeeDisplayName } from '../utils/format';
 
 interface StaffAttendanceViewProps {
@@ -29,7 +33,6 @@ interface StaffAttendanceViewProps {
   onAddStaffToAttendance: (staffId: number) => { ok: boolean; error?: string };
   onCheckInCapture: (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date) => void;
   onCheckOutCapture: (staffId: number, isoDate: string, photoDataUrl: string, capturedAt: Date) => void;
-  onMarkAbsent: (staffId: number, isoDate: string) => void;
   onDeleteAttendanceMark: (staffId: number, isoDate: string) => void;
   onDeleteRosterEntry: (staffId: number) => void;
   onResignAttendance: (staffId: number) => void;
@@ -44,6 +47,10 @@ interface ZoomPhotoState {
   subtitle: string;
 }
 
+function hasLiveCameraProof(rec?: AttendanceRecord): boolean {
+  return Boolean(rec && (rec.checkInPhoto || rec.checkOutPhoto) && rec.status === 'Present');
+}
+
 export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
   selectedDate,
   onSelectDate,
@@ -54,7 +61,6 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
   onAddStaffToAttendance,
   onCheckInCapture,
   onCheckOutCapture,
-  onMarkAbsent,
   onDeleteAttendanceMark,
   onDeleteRosterEntry,
   onResignAttendance,
@@ -79,12 +85,13 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
   const monthMeta = getMonthMetaFromIso(selectedDate);
   const dayInfo = getDayInfo2026(selectedDate);
   const selectedMonthKey = monthMeta.key;
+  const todayIst = getTodayIST2026();
 
   const loggedDates = useMemo(() => {
     const set = new Set<string>();
     for (const attMap of Object.values(dailyAttendance)) {
-      for (const dt of Object.keys(attMap)) {
-        set.add(dt);
+      for (const [dt, rec] of Object.entries(attMap)) {
+        if (hasLiveCameraProof(rec)) set.add(dt);
       }
     }
     return set;
@@ -108,22 +115,19 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
       .sort((a, b) => a.entry.staffId - b.entry.staffId);
   }, [attendanceRoster, staffById, selectedMonthKey, search]);
 
+  // Every staff member starts each day automatically as Absent by default; Present ONLY on live photo capture
   const counts = useMemo(() => {
     let present = 0;
-    let halfDay = 0;
     let absent = 0;
     for (const { entry } of visibleRoster) {
       const rec = dailyAttendance[String(entry.staffId)]?.[selectedDate];
-      if (rec?.status === 'Present') present += 1;
-      else if (rec?.status === 'Half Day') halfDay += 1;
-      else if (rec?.status === 'Absent') absent += 1;
+      if (hasLiveCameraProof(rec)) {
+        present += 1;
+      } else {
+        absent += 1;
+      }
     }
-    return {
-      present,
-      halfDay,
-      absent,
-      unmarked: visibleRoster.length - (present + halfDay + absent),
-    };
+    return { present, absent, total: visibleRoster.length };
   }, [visibleRoster, dailyAttendance, selectedDate]);
 
   const availableToAdd = useMemo(() => {
@@ -154,11 +158,11 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Attendance Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* Top Attendance Summary Cards (Strictly Present & Absent — No Half Day) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            Present Count
+            Present Count (Camera Verified)
           </div>
           <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-1">
             {counts.present}
@@ -166,24 +170,14 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
           <div className="text-xs text-slate-500 mt-0.5">{dayInfo.readableDate}</div>
         </div>
 
-        <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
-            Half Day Count
-          </div>
-          <div className="text-2xl font-extrabold text-amber-700 tabular-nums mt-1">
-            {counts.halfDay}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">Early exit (&lt;5h or before noon)</div>
-        </div>
-
         <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
-            Absent Count
+            Absent Count (Default Until Photo)
           </div>
           <div className="text-2xl font-extrabold text-rose-700 tabular-nums mt-1">
             {counts.absent}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">Did not attend</div>
+          <div className="text-xs text-slate-500 mt-0.5">No live camera capture logged</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
@@ -191,9 +185,9 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
             Attendance Roster
           </div>
           <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
-            {visibleRoster.length}
+            {counts.total}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">{counts.unmarked} unmarked today</div>
+          <div className="text-xs text-slate-500 mt-0.5">Rear Camera opens first by default</div>
         </div>
       </div>
 
@@ -202,8 +196,8 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
         selectedDate={selectedDate}
         onSelectDate={onSelectDate}
         loggedDates={loggedDates}
-        dotColorClass="bg-amber-500"
-        accentLabel="Attendance Logged"
+        dotColorClass="bg-emerald-500"
+        accentLabel="Present (Camera)"
         onDownloadPdf={onDownloadPdf}
       />
 
@@ -253,23 +247,28 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
               const key = String(staff.id);
               const attMap = dailyAttendance[key] || {};
               const record = attMap[selectedDate];
-              const currentStatus = record?.status;
+              const isPresentToday = hasLiveCameraProof(record);
+              const displayStatus = isPresentToday ? 'Present' : 'Absent';
 
-              // Monthly counts
+              // Monthly counts: elapsed dates in this month from addedAt up to today (or selected date)
+              const monthDays = DAYS_BY_MONTH[monthMeta.index];
+              const startIso = entry.addedAt ? entry.addedAt.slice(0, 10) : '2026-01-01';
+              const endIso = todayIst > selectedDate ? todayIst : selectedDate;
               let mPresent = 0;
-              let mHalf = 0;
               let mAbsent = 0;
-              for (const [dt, rec] of Object.entries(attMap)) {
-                if (!dt.startsWith(selectedMonthKey)) continue;
-                if (rec.status === 'Present') mPresent += 1;
-                else if (rec.status === 'Half Day') mHalf += 1;
-                else if (rec.status === 'Absent') mAbsent += 1;
+              for (const d of monthDays) {
+                const rec = attMap[d.isoDate];
+                if (hasLiveCameraProof(rec)) {
+                  mPresent += 1;
+                } else if (d.isoDate >= startIso && d.isoDate <= endIso) {
+                  mAbsent += 1;
+                }
               }
 
               return (
                 <div key={staff.id} className="px-4 sm:px-5 py-4 hover:bg-slate-50/70 space-y-3">
                   <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                    {/* Left: Staff Identity + Current Status + Monthly Summary */}
+                    {/* Left: Staff Identity + Default Absent / Camera Present Badge + Monthly Summary */}
                     <div className="min-w-0 space-y-2">
                       <EmployeeBadge
                         fullName={staff.fullName}
@@ -280,19 +279,15 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                         onOpenStaffProfile={onOpenStaffProfile}
                         extraTag={
                           <div className="flex items-center gap-1.5">
-                            {currentStatus && (
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                  currentStatus === 'Present'
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : currentStatus === 'Half Day'
-                                    ? 'bg-amber-500 text-white border-amber-500'
-                                    : 'bg-rose-600 text-white border-rose-600'
-                                }`}
-                              >
-                                {currentStatus}
-                              </span>
-                            )}
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                displayStatus === 'Present'
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-rose-600 text-white border-rose-600'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
                             {record?.totalDuration && record.totalDuration !== '—' && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
                                 <Clock className="h-3 w-3" />
@@ -315,14 +310,8 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold tabular-nums">
                           Present: {mPresent}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-semibold tabular-nums">
-                          Half Day: {mHalf}
-                        </span>
                         <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-semibold tabular-nums">
                           Absent: {mAbsent}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold tabular-nums">
-                          Total: {mPresent + mHalf * 0.5}d
                         </span>
                       </div>
                     </div>
@@ -385,9 +374,9 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                                 }`,
                               })
                             }
-                            className="group relative flex items-center gap-2 p-1.5 pr-2.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:bg-amber-100/70 cursor-pointer text-left"
+                            className="group relative flex items-center gap-2 p-1.5 pr-2.5 rounded-xl bg-sky-50/70 border border-sky-200 hover:bg-sky-100/70 cursor-pointer text-left"
                           >
-                            <div className="relative h-12 w-12 rounded-lg overflow-hidden border border-amber-300 shrink-0">
+                            <div className="relative h-12 w-12 rounded-lg overflow-hidden border border-sky-300 shrink-0">
                               <img
                                 src={record.checkOutPhoto}
                                 alt="Check-Out"
@@ -398,7 +387,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                               </span>
                             </div>
                             <div>
-                              <div className="text-[10px] font-bold uppercase text-amber-800">
+                              <div className="text-[10px] font-bold uppercase text-sky-800">
                                 Check-Out
                               </div>
                               <div className="text-xs font-bold text-slate-900 tabular-nums">
@@ -410,7 +399,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                       </div>
                     )}
 
-                    {/* Right: Two-Stage Camera Buttons + Manual Absent */}
+                    {/* Right: Strict Live Camera Buttons ONLY (No Manual Absent Button, No File Input) */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -422,7 +411,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                         }`}
                       >
                         <Camera className="h-3.5 w-3.5" />
-                        {record?.checkInPhoto ? 'Re-Capture Check-In' : 'Check-In Camera'}
+                        {record?.checkInPhoto ? 'Re-Capture Check-In' : 'Open Check-In Camera'}
                       </button>
 
                       <button
@@ -430,32 +419,19 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
                         onClick={() => setCameraTarget({ staff, mode: 'check-out' })}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           record?.checkOutPhoto
-                            ? 'bg-amber-500 text-white border-amber-500 shadow-sm hover:bg-amber-600'
-                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            ? 'bg-sky-600 text-white border-sky-600 shadow-sm hover:bg-sky-700'
+                            : 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100'
                         }`}
                       >
                         <Camera className="h-3.5 w-3.5" />
-                        {record?.checkOutPhoto ? 'Re-Capture Check-Out' : 'Check-Out Camera'}
+                        {record?.checkOutPhoto ? 'Re-Capture Check-Out' : 'Open Check-Out Camera'}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onMarkAbsent(staff.id, selectedDate)}
-                        className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          currentStatus === 'Absent'
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                            : 'bg-rose-50/70 text-rose-700 border-rose-200 hover:bg-rose-100'
-                        }`}
-                      >
-                        <UserX className="h-3.5 w-3.5" />
-                        Absent
-                      </button>
-
-                      {record && (
+                      {isPresentToday && (
                         <button
                           type="button"
                           onClick={() => onDeleteAttendanceMark(staff.id, selectedDate)}
-                          title="Delete this date's attendance mark (Password Protected)"
+                          title="Delete this date's camera mark (Password Protected)"
                           className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-slate-200 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -503,7 +479,7 @@ export const StaffAttendanceView: React.FC<StaffAttendanceViewProps> = ({
         )}
       </div>
 
-      {/* Live Camera Capture Modal (Strict Live Camera Only — No File Input) */}
+      {/* Live Camera Capture Modal (Strict Live Camera Only — Rear Opens First) */}
       <LiveCameraModal
         isOpen={Boolean(cameraTarget)}
         mode={cameraTarget?.mode || 'check-in'}

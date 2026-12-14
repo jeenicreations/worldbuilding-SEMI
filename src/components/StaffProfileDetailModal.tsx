@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Briefcase,
   CreditCard,
@@ -12,6 +12,7 @@ import {
   Smartphone,
   User,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { StaffProfile } from '../types';
 import { calculateAgeFromDOB, formatReadableDate } from '../utils/calendar2026';
@@ -29,6 +30,7 @@ export const StaffProfileDetailModal: React.FC<StaffProfileDetailModalProps> = (
   onClose,
   onEdit,
 }) => {
+  const [zoomDoc, setZoomDoc] = useState<{ src: string; title: string } | null>(null);
   if (!staff) return null;
   const age = calculateAgeFromDOB(staff.dob);
 
@@ -196,9 +198,97 @@ export const StaffProfileDetailModal: React.FC<StaffProfileDetailModalProps> = (
                 </span>
               )}
             </div>
+
+            {(staff.aadhaarFrontPhoto || staff.aadhaarBackPhoto) && (
+              <div className="sm:col-span-2 p-3 rounded-xl bg-violet-50/50 border border-violet-200 space-y-2">
+                <div className="text-[11px] font-bold text-violet-900 uppercase">
+                  Aadhaar Card Photos (Click to Zoom)
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {staff.aadhaarFrontPhoto && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomDoc({
+                          src: staff.aadhaarFrontPhoto,
+                          title: `ID #${staff.id} — Aadhaar Front`,
+                        })
+                      }
+                      className="group relative rounded-xl overflow-hidden border border-violet-200 bg-white aspect-video cursor-pointer"
+                    >
+                      <img
+                        src={staff.aadhaarFrontPhoto}
+                        alt="Aadhaar Front"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-2 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-bold">
+                        Front
+                      </span>
+                      <span className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 flex items-center justify-center">
+                        <ZoomIn className="h-5 w-5 text-white opacity-0 group-hover:opacity-100" />
+                      </span>
+                    </button>
+                  )}
+                  {staff.aadhaarBackPhoto && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomDoc({
+                          src: staff.aadhaarBackPhoto,
+                          title: `ID #${staff.id} — Aadhaar Back`,
+                        })
+                      }
+                      className="group relative rounded-xl overflow-hidden border border-violet-200 bg-white aspect-video cursor-pointer"
+                    >
+                      <img
+                        src={staff.aadhaarBackPhoto}
+                        alt="Aadhaar Back"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-2 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-bold">
+                        Back
+                      </span>
+                      <span className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 flex items-center justify-center">
+                        <ZoomIn className="h-5 w-5 text-white opacity-0 group-hover:opacity-100" />
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {zoomDoc && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/80 p-4"
+          onClick={() => setZoomDoc(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h4 className="font-bold text-slate-900 text-sm">{zoomDoc.title}</h4>
+              <button
+                type="button"
+                onClick={() => setZoomDoc(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-3 bg-slate-900">
+              <img
+                src={zoomDoc.src}
+                alt={zoomDoc.title}
+                className="w-full max-h-[70vh] object-contain rounded-xl mx-auto"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

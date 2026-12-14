@@ -13,11 +13,15 @@ import {
   Loader2,
   RefreshCw,
   Trash2,
+  Video,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
 } from 'lucide-react';
 import { DbSyncStatus, NavSection, SyncStatus } from '../types';
 import { formatISTTimeOnly } from '../utils/calendar2026';
+import { isSoundEnabled, setSoundEnabled } from '../utils/sound';
 
 interface AppShellProps {
   activeSection: NavSection;
@@ -58,9 +62,16 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: Gift,
   },
   {
+    id: 'editors-videos',
+    label: 'Editors (Daily Videos Log)',
+    subtitle: 'Date-wise edited video counts',
+    glassClass: 'glass-sky',
+    icon: Video,
+  },
+  {
     id: 'staff-attendance',
     label: 'Staff Attendance (Live Camera)',
-    subtitle: 'Check-In/Out Photos • Present • Half Day • Absent',
+    subtitle: 'Camera Present • Default Absent',
     glassClass: 'glass-amber',
     icon: CalendarCheck,
   },
@@ -94,7 +105,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'sheets-settings',
-    label: 'Google Sheets Sync Settings',
+    label: 'Google Sheets Backup Settings',
     subtitle: '5s two-way sync & JSON backup',
     glassClass: 'glass-indigo',
     icon: FileSpreadsheet,
@@ -116,6 +127,13 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+  };
 
   const handleNavigate = (section: NavSection) => {
     onSelectSection(section);
@@ -145,13 +163,28 @@ export const AppShell: React.FC<AppShellProps> = ({
                 WORLDBUILDING PAYMENTS
               </h1>
               <p className="text-[10px] sm:text-xs font-semibold tracking-wider text-slate-500 uppercase truncate">
-                EMPLOYEE DAILY EARNINGS, INCENTIVES, LIVE CAMERA ATTENDANCE &amp; HR RECORDS
+                EMPLOYEE DAILY EARNINGS, INCENTIVES, EDITORS VIDEO LOG, LIVE CAMERA ATTENDANCE &amp; HR RECORDS
               </p>
             </div>
           </div>
 
-          {/* Status Badges (MongoDB + Google Sheets) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Status Badges (Sound Toggle + MongoDB + Google Sheets + PDF) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              data-sound="none"
+              onClick={handleToggleSound}
+              title={soundOn ? 'UI Sound Effects: ON (Click to Mute)' : 'UI Sound Effects: OFF (Click to Enable)'}
+              aria-label={soundOn ? 'Mute UI Sounds' : 'Enable UI Sounds'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+                soundOn
+                  ? 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'
+                  : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span className="hidden lg:inline">{soundOn ? 'Sound' : 'Muted'}</span>
+            </button>
             <button
               type="button"
               onClick={() => handleNavigate('sheets-settings')}

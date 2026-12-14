@@ -13,6 +13,8 @@ import {
   Smartphone,
   Trash2,
   UserMinus,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { StaffProfile } from '../types';
 import { calculateAgeFromDOB, formatReadableDate } from '../utils/calendar2026';
@@ -40,6 +42,7 @@ export const StaffPersonalDetailsView: React.FC<StaffPersonalDetailsViewProps> =
 }) => {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'resigned'>('active');
+  const [zoomDoc, setZoomDoc] = useState<{ src: string; title: string } | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -295,6 +298,58 @@ export const StaffPersonalDetailsView: React.FC<StaffPersonalDetailsViewProps> =
                       <span className="text-slate-900 font-semibold">{staff.upiId}</span>
                     </div>
                   )}
+
+                  {(staff.aadhaarFrontPhoto || staff.aadhaarBackPhoto) && (
+                    <div className="sm:col-span-2 p-2.5 rounded-xl bg-violet-50/40 border border-violet-200 flex items-center justify-between gap-3">
+                      <span className="text-[11px] font-bold text-violet-900 uppercase">
+                        Aadhaar Photos
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {staff.aadhaarFrontPhoto && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setZoomDoc({
+                                src: staff.aadhaarFrontPhoto,
+                                title: `ID #${staff.id} — Aadhaar Front`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 p-1 pr-2 rounded-lg bg-white border border-violet-200 hover:bg-violet-50 cursor-pointer"
+                          >
+                            <img
+                              src={staff.aadhaarFrontPhoto}
+                              alt="Front"
+                              className="h-7 w-10 rounded object-cover"
+                            />
+                            <span className="text-[11px] font-bold text-slate-800 flex items-center gap-0.5">
+                              Front <ZoomIn className="h-3 w-3 text-violet-600" />
+                            </span>
+                          </button>
+                        )}
+                        {staff.aadhaarBackPhoto && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setZoomDoc({
+                                src: staff.aadhaarBackPhoto,
+                                title: `ID #${staff.id} — Aadhaar Back`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 p-1 pr-2 rounded-lg bg-white border border-violet-200 hover:bg-violet-50 cursor-pointer"
+                          >
+                            <img
+                              src={staff.aadhaarBackPhoto}
+                              alt="Back"
+                              className="h-7 w-10 rounded object-cover"
+                            />
+                            <span className="text-[11px] font-bold text-slate-800 flex items-center gap-0.5">
+                              Back <ZoomIn className="h-3 w-3 text-violet-600" />
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Actions Footer */}
@@ -340,6 +395,36 @@ export const StaffPersonalDetailsView: React.FC<StaffPersonalDetailsViewProps> =
               </div>
             );
           })}
+        </div>
+      )}
+
+      {zoomDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+          onClick={() => setZoomDoc(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h4 className="font-bold text-slate-900 text-sm">{zoomDoc.title}</h4>
+              <button
+                type="button"
+                onClick={() => setZoomDoc(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-3 bg-slate-900">
+              <img
+                src={zoomDoc.src}
+                alt={zoomDoc.title}
+                className="w-full max-h-[70vh] object-contain rounded-xl mx-auto"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

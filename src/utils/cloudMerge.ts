@@ -15,11 +15,19 @@ export function normalizeDailyAttendanceMap(
     const cleanDates: Record<string, AttendanceRecord> = {};
     for (const [isoDate, val] of Object.entries(dateMap as Record<string, unknown>)) {
       if (typeof val === 'string') {
-        cleanDates[isoDate] = { status: val as AttendanceStatus, updatedAt: 1 };
+        const mapped: AttendanceStatus = val === 'Absent' ? 'Absent' : 'Present';
+        cleanDates[isoDate] = { status: mapped, updatedAt: 1 };
       } else if (val && typeof val === 'object' && 'status' in val) {
-        const rec = val as AttendanceRecord;
+        const rec = val as Omit<AttendanceRecord, 'status'> & { status: string };
+        const hasPhoto = Boolean(rec.checkInPhoto || rec.checkOutPhoto);
+        const rawStatus = String(rec.status);
+        const mappedStatus: AttendanceStatus =
+          rawStatus === 'Present' || (rawStatus === 'Half Day' && hasPhoto)
+            ? 'Present'
+            : 'Absent';
         cleanDates[isoDate] = {
           ...rec,
+          status: mappedStatus,
           updatedAt:
             typeof rec.updatedAt === 'number'
               ? rec.updatedAt
@@ -259,6 +267,23 @@ export function mergeStoresByUpdatedAt(
     tombstones
   );
 
+  const editorsRoster = mergeKeyedEntities(
+    local.editorsRoster || [],
+    Array.isArray(remote.editorsRoster) ? remote.editorsRoster : [],
+    (ed) => ed.id,
+    'editor',
+    tombstones
+  );
+
+  const videosMerged = mergeNumericDateGrid(
+    local.dailyVideos || {},
+    local.dailyVideosUpdatedAt || {},
+    remote.dailyVideos && typeof remote.dailyVideos === 'object' ? remote.dailyVideos : {},
+    remote.dailyVideosUpdatedAt || {},
+    'video',
+    tombstones
+  );
+
   const dailyAttendance = mergeAttendanceGrid(
     local.dailyAttendance,
     normalizeDailyAttendanceMap(remote.dailyAttendance),
@@ -281,6 +306,9 @@ export function mergeStoresByUpdatedAt(
     dailyEarningsUpdatedAt: earningsMerged.timestamps,
     dailyIncentives: incentivesMerged.values,
     dailyIncentivesUpdatedAt: incentivesMerged.timestamps,
+    editorsRoster,
+    dailyVideos: videosMerged.values,
+    dailyVideosUpdatedAt: videosMerged.timestamps,
     attendanceRoster,
     dailyAttendance,
     salaryPayouts,

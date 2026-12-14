@@ -7,6 +7,7 @@ import {
   AttendanceStatus,
   DbSyncStatus,
   EarningsEmployee,
+  EditorProfile,
   OldEmployeeRecord,
   RecentlyDeletedItem,
   SalaryPayout,
@@ -20,7 +21,6 @@ import {
 import {
   computeWorkingDuration,
   formatISTTimeOnly,
-  getISTHour24,
 } from '../utils/calendar2026';
 import {
   mergeStoresByUpdatedAt,
@@ -46,6 +46,9 @@ const DEFAULT_STORE: AppDataStore = {
   dailyEarningsUpdatedAt: {},
   dailyIncentives: {},
   dailyIncentivesUpdatedAt: {},
+  editorsRoster: [],
+  dailyVideos: {},
+  dailyVideosUpdatedAt: {},
   attendanceRoster: [],
   dailyAttendance: {},
   salaryPayouts: [],
@@ -85,6 +88,12 @@ function loadInitialStore(): AppDataStore {
         parsed.dailyIncentivesUpdatedAt && typeof parsed.dailyIncentivesUpdatedAt === 'object'
           ? parsed.dailyIncentivesUpdatedAt
           : {},
+      editorsRoster: Array.isArray(parsed.editorsRoster) ? parsed.editorsRoster : [],
+      dailyVideos: parsed.dailyVideos && typeof parsed.dailyVideos === 'object' ? parsed.dailyVideos : {},
+      dailyVideosUpdatedAt:
+        parsed.dailyVideosUpdatedAt && typeof parsed.dailyVideosUpdatedAt === 'object'
+          ? parsed.dailyVideosUpdatedAt
+          : {},
       attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
       dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
       salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
@@ -111,6 +120,7 @@ function collectAllUsedColors(store: AppDataStore): string[] {
   const colors: string[] = [];
   for (const s of store.staffProfiles) if (s.colorHex) colors.push(s.colorHex);
   for (const e of store.earningsRoster) if (e.colorHex) colors.push(e.colorHex);
+  for (const ed of store.editorsRoster || []) if (ed.colorHex) colors.push(ed.colorHex);
   for (const o of store.oldEmployees) if (o.colorHex) colors.push(o.colorHex);
   return colors;
 }
@@ -133,6 +143,7 @@ function storeHasDomainData(s: AppDataStore): boolean {
   return (
     s.staffProfiles.length > 0 ||
     s.earningsRoster.length > 0 ||
+    (s.editorsRoster || []).length > 0 ||
     s.attendanceRoster.length > 0 ||
     s.salaryPayouts.length > 0 ||
     s.oldEmployees.length > 0 ||
@@ -147,6 +158,8 @@ function getDomainFingerprint(s: AppDataStore): string {
     earningsRoster: s.earningsRoster,
     dailyEarnings: s.dailyEarnings,
     dailyIncentives: s.dailyIncentives,
+    editorsRoster: s.editorsRoster || [],
+    dailyVideos: s.dailyVideos || {},
     attendanceRoster: s.attendanceRoster,
     dailyAttendance: s.dailyAttendance,
     salaryPayouts: s.salaryPayouts,
@@ -453,6 +466,8 @@ export function useAppStore() {
     store.earningsRoster,
     store.dailyEarnings,
     store.dailyIncentives,
+    store.editorsRoster,
+    store.dailyVideos,
     store.attendanceRoster,
     store.dailyAttendance,
     store.salaryPayouts,
@@ -937,10 +952,213 @@ export function useAppStore() {
     });
   }, []);
 
+  // ---------------- EDITORS (DAILY VIDEOS LOG) ----------------
+  const addEditorProfile = useCallback(
+    (input: { fullName: string; nickname: string; staffId: number | null; phone?: string }): {
+      ok: boolean;
+      error?: string;
+    } => {
+      if (input.staffId !== null) {
+        const linkedStaff = store.staffProfiles.find((s) => s.id === input.staffId);
+        if (!linkedStaff) {
+          return { ok: false, error: `Staff ID #${input.staffId} was not found in Staff Personal Details.` };
+        }
+        const alreadyLinked = (store.editorsRoster || []).find(
+          (ed) => ed.staffId === input.staffId && ed.status === 'active'
+        );
+        if (alreadyLinked) {
+          return {
+            ok: false,
+            error: `Staff ID #${input.staffId} is already in Editors Log (${alreadyLinked.fullName}).`,
+          };
+        }
+      }
+
+      setStore((prev) => {
+        const now = Date.now();
+        const linkedStaff =
+          input.staffId !== null ? prev.staffProfiles.find((s) => s.id === input.staffId) : undefined;
+        const colorHex = linkedStaff
+          ? linkedStaff.colorHex
+          : assignUniqueEmployeeColor(collectAllUsedColors(prev));
+
+        const entry: EditorProfile = {
+          id: makeUid('ed'),
+          fullName: input.fullName.trim(),
+          nickname: input.nickname.trim(),
+          staffId: input.staffId,
+          phone: (input.phone ?? linkedStaff?.phone ?? '').trim(),
+          colorHex,
+          status: 'active',
+          createdAt: new Date(now).toISOString(),
+          updatedAt: now,
+        };
+
+        return {
+          ...prev,
+          editorsRoster: [...(prev.editorsRoster || []), entry],
+        };
+      });
+      return { ok: true };
+    },
+    [store.editorsRoster, store.staffProfiles]
+  );
+
+  const linkEditorToStaff = useCallback(
+    (editorId: string, staffId: number | null): { ok: boolean; error?: string } => {
+      if (staffId !== null) {
+        const staff = store.staffProfiles.find((s) => s.id === staffId);
+        if (!staff) {
+          return { ok: false, error: `Staff ID #${staffId} not found in Staff Personal Details.` };
+        }
+        const conflict = (store.editorsRoster || []).find(
+          (ed) => ed.id !== editorId && ed.staffId === staffId && ed.status === 'active'
+        );
+        if (conflict) {
+          return {
+            ok: false,
+            error: `Staff ID #${staffId} is already linked to Editor ${conflict.fullName}.`,
+          };
+        }
+      }
+
+      setStore((prev) => {
+        const now = Date.now();
+        const staff =
+          staffId !== null ? prev.staffProfiles.find((s) => s.id === staffId) : undefined;
+        return {
+          ...prev,
+          editorsRoster: (prev.editorsRoster || []).map((ed) =>
+            ed.id === editorId
+              ? {
+                  ...ed,
+                  staffId,
+                  colorHex: staff ? staff.colorHex : ed.colorHex,
+                  phone: staff && !ed.phone ? staff.phone : ed.phone,
+                  updatedAt: now,
+                }
+              : ed
+          ),
+        };
+      });
+      return { ok: true };
+    },
+    [store.editorsRoster, store.staffProfiles]
+  );
+
+  const setDailyVideoCount = useCallback((editorId: string, isoDate: string, rawValue: number) => {
+    const cleanCount = Number.isFinite(rawValue) && rawValue > 0 ? Math.round(rawValue) : 0;
+    const now = Date.now();
+    setStore((prev) => {
+      const edMap = { ...(prev.dailyVideos?.[editorId] || {}) };
+      const tsMap = { ...(prev.dailyVideosUpdatedAt?.[editorId] || {}) };
+      const nextTombstones = { ...(prev.tombstones || {}) };
+      if (cleanCount <= 0) {
+        delete edMap[isoDate];
+        delete tsMap[isoDate];
+        nextTombstones[`video:${editorId}:${isoDate}`] = now;
+      } else {
+        edMap[isoDate] = cleanCount;
+        tsMap[isoDate] = now;
+      }
+      return {
+        ...prev,
+        dailyVideos: {
+          ...(prev.dailyVideos || {}),
+          [editorId]: edMap,
+        },
+        dailyVideosUpdatedAt: {
+          ...(prev.dailyVideosUpdatedAt || {}),
+          [editorId]: tsMap,
+        },
+        tombstones: nextTombstones,
+      };
+    });
+  }, []);
+
+  const deleteDailyVideoCount = useCallback((editorId: string, isoDate: string) => {
+    const now = Date.now();
+    setStore((prev) => {
+      const count = prev.dailyVideos?.[editorId]?.[isoDate] || 0;
+      if (count <= 0) return prev;
+      const ed = (prev.editorsRoster || []).find((x) => x.id === editorId);
+      const edMap = { ...(prev.dailyVideos?.[editorId] || {}) };
+      const tsMap = { ...(prev.dailyVideosUpdatedAt?.[editorId] || {}) };
+      delete edMap[isoDate];
+      delete tsMap[isoDate];
+
+      const item: RecentlyDeletedItem = {
+        deleteId: makeUid('del'),
+        category: 'Daily Video Count',
+        deletedAt: new Date(now).toISOString(),
+        recordDate: isoDate,
+        label: ed
+          ? `${formatEmployeeDisplayName(ed.fullName, ed.nickname)} — ${count} Video(s)`
+          : `Editor ${editorId} — ${count} Video(s)`,
+        amount: count,
+        originalData: { editorId, isoDate, count },
+        updatedAt: now,
+        targetKey: `video:${editorId}:${isoDate}`,
+      };
+
+      return {
+        ...prev,
+        dailyVideos: { ...(prev.dailyVideos || {}), [editorId]: edMap },
+        dailyVideosUpdatedAt: { ...(prev.dailyVideosUpdatedAt || {}), [editorId]: tsMap },
+        recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: { ...(prev.tombstones || {}), [`video:${editorId}:${isoDate}`]: now },
+      };
+    });
+  }, []);
+
+  const deleteEditorProfile = useCallback((editorId: string) => {
+    const now = Date.now();
+    setStore((prev) => {
+      const ed = (prev.editorsRoster || []).find((x) => x.id === editorId);
+      if (!ed) return prev;
+
+      const videosMap = prev.dailyVideos?.[editorId] || {};
+      const totalVideos = Object.values(videosMap).reduce((a, b) => a + b, 0);
+
+      const nextVideos = { ...(prev.dailyVideos || {}) };
+      delete nextVideos[editorId];
+      const nextVideosTs = { ...(prev.dailyVideosUpdatedAt || {}) };
+      delete nextVideosTs[editorId];
+
+      const nextTombstones = { ...(prev.tombstones || {}), [`editor:${editorId}`]: now };
+      for (const dt of Object.keys(videosMap)) nextTombstones[`video:${editorId}:${dt}`] = now;
+
+      const item: RecentlyDeletedItem = {
+        deleteId: makeUid('del'),
+        category: 'Editor',
+        deletedAt: new Date(now).toISOString(),
+        recordDate: ed.createdAt.slice(0, 10),
+        label: `${ed.staffId ? `ID #${ed.staffId} • ` : ''}${formatEmployeeDisplayName(ed.fullName, ed.nickname)} (${totalVideos} videos)`,
+        amount: totalVideos,
+        originalData: { ed, videosMap },
+        updatedAt: now,
+        targetKey: `editor:${editorId}`,
+      };
+
+      return {
+        ...prev,
+        editorsRoster: (prev.editorsRoster || []).filter((x) => x.id !== editorId),
+        dailyVideos: nextVideos,
+        dailyVideosUpdatedAt: nextVideosTs,
+        recentlyDeleted: [item, ...prev.recentlyDeleted],
+        tombstones: nextTombstones,
+      };
+    });
+  }, []);
+
   // ---------------- RESIGN / OLD EMPLOYEES (MONTH-LOCKED) ----------------
   const resignEmployee = useCallback(
     (
-      target: { type: 'earnings'; employeeId: string } | { type: 'staff'; staffId: number } | { type: 'attendance'; staffId: number },
+      target:
+        | { type: 'earnings'; employeeId: string }
+        | { type: 'staff'; staffId: number }
+        | { type: 'attendance'; staffId: number }
+        | { type: 'editors'; editorId: string },
       resignedDate: string,
       alsoResignLinked = true
     ) => {
@@ -951,6 +1169,7 @@ export function useAppStore() {
         let nextStaffProfiles = [...prev.staffProfiles];
         let nextEarningsRoster = [...prev.earningsRoster];
         let nextAttendanceRoster = [...prev.attendanceRoster];
+        let nextEditorsRoster = [...(prev.editorsRoster || [])];
         const newArchives: OldEmployeeRecord[] = [];
 
         const archiveEarningsEmp = (emp: EarningsEmployee) => {
@@ -996,11 +1215,10 @@ export function useAppStore() {
           const counts = Object.values(attMap).reduce(
             (acc, rec) => {
               if (rec.status === 'Present') acc.present += 1;
-              else if (rec.status === 'Half Day') acc.halfDay += 1;
-              else if (rec.status === 'Absent') acc.absent += 1;
+              else acc.absent += 1;
               return acc;
             },
-            { present: 0, halfDay: 0, absent: 0 }
+            { present: 0, absent: 0 }
           );
 
           nextAttendanceRoster = nextAttendanceRoster.map((a) =>
@@ -1067,6 +1285,40 @@ export function useAppStore() {
           }
         };
 
+        const archiveEditorProfile = (ed: EditorProfile) => {
+          const videos2026 = Object.values(prev.dailyVideos?.[ed.id] || {}).reduce(
+            (a, b) => a + b,
+            0
+          );
+          nextEditorsRoster = nextEditorsRoster.map((x) =>
+            x.id === ed.id
+              ? { ...x, status: 'resigned', resignedDate, resignedMonth, updatedAt: now }
+              : x
+          );
+          if (!prev.oldEmployees.some((o) => o.source === 'editors' && o.employeeId === ed.id)) {
+            newArchives.push({
+              archiveId: makeUid('old'),
+              source: 'editors',
+              employeeId: ed.id,
+              staffId: ed.staffId,
+              fullName: ed.fullName,
+              nickname: ed.nickname,
+              colorHex: ed.colorHex,
+              resignedDate,
+              resignedMonth,
+              updatedAt: now,
+              finalTotals: {
+                earnings2026: 0,
+                incentives2026: 0,
+                combinedEarned2026: 0,
+                salaryTaken2026: 0,
+                remainingBalance: 0,
+                videos2026,
+              },
+            });
+          }
+        };
+
         if (target.type === 'earnings') {
           const emp = prev.earningsRoster.find((e) => e.id === target.employeeId);
           if (emp) {
@@ -1074,6 +1326,9 @@ export function useAppStore() {
             if (alsoResignLinked && emp.staffId !== null) {
               archiveAttendanceStaff(emp.staffId);
               archiveStaffProfile(emp.staffId);
+              nextEditorsRoster
+                .filter((ed) => ed.staffId === emp.staffId && ed.status === 'active')
+                .forEach(archiveEditorProfile);
             }
           }
         } else if (target.type === 'staff') {
@@ -1086,6 +1341,9 @@ export function useAppStore() {
             if (prev.attendanceRoster.some((a) => a.staffId === target.staffId && a.status === 'active')) {
               archiveAttendanceStaff(target.staffId);
             }
+            nextEditorsRoster
+              .filter((ed) => ed.staffId === target.staffId && ed.status === 'active')
+              .forEach(archiveEditorProfile);
           }
         } else if (target.type === 'attendance') {
           archiveAttendanceStaff(target.staffId);
@@ -1095,6 +1353,23 @@ export function useAppStore() {
             );
             linkedE.forEach(archiveEarningsEmp);
             archiveStaffProfile(target.staffId);
+            nextEditorsRoster
+              .filter((ed) => ed.staffId === target.staffId && ed.status === 'active')
+              .forEach(archiveEditorProfile);
+          }
+        } else if (target.type === 'editors') {
+          const ed = (prev.editorsRoster || []).find((x) => x.id === target.editorId);
+          if (ed) {
+            archiveEditorProfile(ed);
+            if (alsoResignLinked && ed.staffId !== null) {
+              nextEarningsRoster
+                .filter((e) => e.staffId === ed.staffId && e.status === 'active')
+                .forEach(archiveEarningsEmp);
+              if (prev.attendanceRoster.some((a) => a.staffId === ed.staffId && a.status === 'active')) {
+                archiveAttendanceStaff(ed.staffId);
+              }
+              archiveStaffProfile(ed.staffId);
+            }
           }
         }
 
@@ -1102,6 +1377,7 @@ export function useAppStore() {
           ...prev,
           staffProfiles: nextStaffProfiles,
           earningsRoster: nextEarningsRoster,
+          editorsRoster: nextEditorsRoster,
           attendanceRoster: nextAttendanceRoster,
           oldEmployees: [...newArchives, ...prev.oldEmployees],
         };
@@ -1146,25 +1422,17 @@ export function useAppStore() {
 
       setStore((prev) => {
         const existing = prev.dailyAttendance[key]?.[isoDate];
-        let nextStatus: AttendanceStatus = 'Present';
-        let totalDuration = existing?.totalDuration;
-
-        if (existing?.checkOutTimestamp) {
-          const dur = computeWorkingDuration(checkInTimestamp, existing.checkOutTimestamp);
-          totalDuration = dur.label;
-          const outHour = getISTHour24(new Date(existing.checkOutTimestamp));
-          if (dur.totalMinutes < 300 || outHour < 12) {
-            nextStatus = 'Half Day';
-          }
-        }
+        const dur = existing?.checkOutTimestamp
+          ? computeWorkingDuration(checkInTimestamp, existing.checkOutTimestamp)
+          : null;
 
         const nextRecord: AttendanceRecord = {
           ...(existing?.status === 'Absent' ? {} : existing),
-          status: nextStatus,
+          status: 'Present',
           checkInTime,
           checkInPhoto: photoDataUrl,
           checkInTimestamp,
-          totalDuration,
+          totalDuration: dur ? dur.label : existing?.totalDuration,
           updatedAt: Date.now(),
         };
 
@@ -1188,20 +1456,14 @@ export function useAppStore() {
       const key = String(staffId);
       const checkOutTime = formatISTTimeOnly(capturedAt);
       const checkOutTimestamp = capturedAt.toISOString();
-      const checkOutHourIST = getISTHour24(capturedAt);
 
       setStore((prev) => {
         const existing = prev.dailyAttendance[key]?.[isoDate];
         const dur = computeWorkingDuration(existing?.checkInTimestamp, checkOutTimestamp);
 
-        // If leaving before afternoon (< 12:00 PM IST) or working < 5 hours (< 300 mins), switch to Half Day
-        const isHalfDay =
-          checkOutHourIST < 12 ||
-          (Boolean(existing?.checkInTimestamp) && dur.totalMinutes < 300);
-
         const nextRecord: AttendanceRecord = {
           ...(existing?.status === 'Absent' ? {} : existing),
-          status: isHalfDay ? 'Half Day' : 'Present',
+          status: 'Present',
           checkOutTime,
           checkOutPhoto: photoDataUrl,
           checkOutTimestamp,
@@ -1223,21 +1485,6 @@ export function useAppStore() {
     },
     []
   );
-
-  const markAbsentAttendance = useCallback((staffId: number, isoDate: string) => {
-    const key = String(staffId);
-    const now = Date.now();
-    setStore((prev) => ({
-      ...prev,
-      dailyAttendance: {
-        ...prev.dailyAttendance,
-        [key]: {
-          ...(prev.dailyAttendance[key] || {}),
-          [isoDate]: { status: 'Absent', updatedAt: now },
-        },
-      },
-    }));
-  }, []);
 
   const deleteDailyAttendanceMark = useCallback((staffId: number, isoDate: string) => {
     const key = String(staffId);
@@ -1310,12 +1557,19 @@ export function useAppStore() {
 
   // ---------------- SALARY TAKEN / PAYOUTS ----------------
   const addSalaryPayout = useCallback(
-    (input: { employeeId: string; date: string; amount: number; note: string }) => {
+    (input: {
+      employeeId: string;
+      date: string;
+      salaryForMonth?: string;
+      amount: number;
+      note: string;
+    }) => {
       const now = Date.now();
       const payout: SalaryPayout = {
         id: makeUid('pay'),
         employeeId: input.employeeId,
         date: input.date,
+        salaryForMonth: input.salaryForMonth || input.date.slice(0, 7),
         amount: Math.round(input.amount),
         note: input.note.trim(),
         timestamp: new Date(now).toISOString(),
@@ -1428,7 +1682,13 @@ export function useAppStore() {
           status?: AttendanceStatus;
         };
         const restoredRecord: AttendanceRecord = {
-          ...(record || { status: status || 'Present' }),
+          ...(record || { status: status === 'Absent' ? 'Absent' : 'Present' }),
+          status:
+            record && (record.checkInPhoto || record.checkOutPhoto)
+              ? 'Present'
+              : status === 'Absent'
+              ? 'Absent'
+              : 'Present',
           updatedAt: now,
         };
         const key = String(staffId);
@@ -1516,6 +1776,45 @@ export function useAppStore() {
             },
           },
         };
+      } else if (item.category === 'Daily Video Count') {
+        const { editorId, isoDate, count } = data as {
+          editorId: string;
+          isoDate: string;
+          count: number;
+        };
+        next = {
+          ...next,
+          dailyVideos: {
+            ...(next.dailyVideos || {}),
+            [editorId]: {
+              ...(next.dailyVideos?.[editorId] || {}),
+              [isoDate]: count,
+            },
+          },
+          dailyVideosUpdatedAt: {
+            ...(next.dailyVideosUpdatedAt || {}),
+            [editorId]: {
+              ...(next.dailyVideosUpdatedAt?.[editorId] || {}),
+              [isoDate]: now,
+            },
+          },
+        };
+      } else if (item.category === 'Editor') {
+        const { ed, videosMap } = data as {
+          ed: EditorProfile;
+          videosMap: Record<string, number>;
+        };
+        const restoredTs: Record<string, number> = {};
+        for (const dt of Object.keys(videosMap || {})) restoredTs[dt] = now;
+        next = {
+          ...next,
+          editorsRoster: [
+            ...(next.editorsRoster || []).filter((x) => x.id !== ed.id),
+            { ...ed, updatedAt: now },
+          ],
+          dailyVideos: { ...(next.dailyVideos || {}), [ed.id]: videosMap || {} },
+          dailyVideosUpdatedAt: { ...(next.dailyVideosUpdatedAt || {}), [ed.id]: restoredTs },
+        };
       }
 
       return next;
@@ -1561,6 +1860,9 @@ export function useAppStore() {
         dailyEarningsUpdatedAt: parsed.dailyEarningsUpdatedAt || {},
         dailyIncentives: parsed.dailyIncentives || {},
         dailyIncentivesUpdatedAt: parsed.dailyIncentivesUpdatedAt || {},
+        editorsRoster: Array.isArray(parsed.editorsRoster) ? parsed.editorsRoster : [],
+        dailyVideos: parsed.dailyVideos || {},
+        dailyVideosUpdatedAt: parsed.dailyVideosUpdatedAt || {},
         attendanceRoster: Array.isArray(parsed.attendanceRoster) ? parsed.attendanceRoster : [],
         dailyAttendance: normalizeDailyAttendanceMap(parsed.dailyAttendance),
         salaryPayouts: Array.isArray(parsed.salaryPayouts) ? parsed.salaryPayouts : [],
@@ -1621,9 +1923,13 @@ export function useAppStore() {
     addStaffToAttendance,
     checkInStaffAttendance,
     checkOutStaffAttendance,
-    markAbsentAttendance,
     deleteDailyAttendanceMark,
     deleteAttendanceRosterEntry,
+    addEditorProfile,
+    linkEditorToStaff,
+    setDailyVideoCount,
+    deleteDailyVideoCount,
+    deleteEditorProfile,
     addSalaryPayout,
     deleteSalaryPayout,
     restoreDeletedItem,

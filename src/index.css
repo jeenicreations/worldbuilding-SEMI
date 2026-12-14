@@ -50,6 +50,12 @@
   color: #1e3a8a;
 }
 
+/* 3. Sky / Electric Blue Glass Pill (Editors Daily Videos Log) */
+.glass-sky {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.2), rgba(56, 189, 248, 0.3));
+  color: #0c4a6e;
+}
+
 /* 3. Amber Gold Glass Pill */
 .glass-amber {
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(253, 224, 71, 0.28));

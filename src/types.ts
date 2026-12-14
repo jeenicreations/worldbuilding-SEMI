@@ -1,4 +1,4 @@
-export type AttendanceStatus = 'Present' | 'Half Day' | 'Absent';
+export type AttendanceStatus = 'Present' | 'Absent';
 
 export interface AttendanceRecord {
   status: AttendanceStatus;
@@ -24,6 +24,7 @@ export type DegreeStatus =
 export type NavSection =
   | 'daily-earnings'
   | 'daily-incentives'
+  | 'editors-videos'
   | 'staff-attendance'
   | 'staff-details'
   | 'salary-payouts'
@@ -40,6 +41,8 @@ export interface StaffProfile {
   mobileDeviceBrand: string;
   mobileDeviceModel: string;
   aadhaar: string; // 12 digits
+  aadhaarFrontPhoto: string; // Compressed JPEG Base64
+  aadhaarBackPhoto: string; // Compressed JPEG Base64
   fatherPhone: string;
   villageCity: string;
   address: string;
@@ -73,6 +76,20 @@ export interface EarningsEmployee {
   updatedAt?: number;
 }
 
+export interface EditorProfile {
+  id: string; // Stable key e.g. 'ed_1'
+  fullName: string;
+  nickname: string;
+  staffId: number | null; // Optional link to StaffProfile.id
+  phone: string;
+  colorHex: string;
+  status: 'active' | 'resigned';
+  resignedDate?: string;
+  resignedMonth?: string; // YYYY-MM
+  createdAt: string;
+  updatedAt?: number;
+}
+
 export interface AttendanceRosterEntry {
   staffId: number;
   addedAt: string;
@@ -86,6 +103,7 @@ export interface SalaryPayout {
   id: string;
   employeeId: string; // EarningsEmployee.id
   date: string; // YYYY-MM-DD
+  salaryForMonth?: string; // YYYY-MM e.g. '2026-12'
   amount: number;
   note: string;
   timestamp: string;
@@ -94,7 +112,7 @@ export interface SalaryPayout {
 
 export interface OldEmployeeRecord {
   archiveId: string;
-  source: 'earnings' | 'staff' | 'attendance';
+  source: 'earnings' | 'staff' | 'attendance' | 'editors';
   employeeId: string;
   staffId: number | null;
   fullName: string;
@@ -109,9 +127,9 @@ export interface OldEmployeeRecord {
     combinedEarned2026: number;
     salaryTaken2026: number;
     remainingBalance: number;
+    videos2026?: number;
     attendanceCounts?: {
       present: number;
-      halfDay: number;
       absent: number;
     };
   };
@@ -120,6 +138,8 @@ export interface OldEmployeeRecord {
 export type RecentlyDeletedCategory =
   | 'Daily Earning'
   | 'Daily Incentive'
+  | 'Daily Video Count'
+  | 'Editor'
   | 'Attendance Mark'
   | 'Salary Payout'
   | 'Earnings Employee'
@@ -153,6 +173,9 @@ export interface AppDataStore {
   dailyEarningsUpdatedAt?: Record<string, Record<string, number>>;
   dailyIncentives: Record<string, Record<string, number>>;
   dailyIncentivesUpdatedAt?: Record<string, Record<string, number>>;
+  editorsRoster: EditorProfile[];
+  dailyVideos: Record<string, Record<string, number>>;
+  dailyVideosUpdatedAt?: Record<string, Record<string, number>>;
   attendanceRoster: AttendanceRosterEntry[];
   dailyAttendance: Record<string, Record<string, AttendanceRecord>>;
   salaryPayouts: SalaryPayout[];
@@ -172,4 +195,3 @@ export type DbSyncStatus =
   | 'not-configured'
   | 'offline'
   | 'error';
-

@@ -20,19 +20,20 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
   const monthKey = monthMeta.key;
   const staffMap = new Map(store.staffProfiles.map((s) => [s.id, s]));
 
-  // Visible earnings employees for that month
   const visibleEarnings = store.earningsRoster.filter((emp) =>
     isVisibleInMonth(emp.status, emp.resignedMonth, monthKey)
   );
 
-  // Visible attendance roster for that month
+  const visibleEditors = (store.editorsRoster || []).filter((ed) =>
+    isVisibleInMonth(ed.status, ed.resignedMonth, monthKey)
+  );
+
   const visibleAttendance = store.attendanceRoster
     .filter((entry) => isVisibleInMonth(entry.status, entry.resignedMonth, monthKey))
     .map((entry) => ({ entry, staff: staffMap.get(entry.staffId) }))
     .filter((x) => Boolean(x.staff))
     .sort((a, b) => a.entry.staffId - b.entry.staffId);
 
-  // Compute Executive Summary Totals
   let totalDailyEarnings = 0;
   let totalDailyIncentives = 0;
   for (const emp of visibleEarnings) {
@@ -40,25 +41,31 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
     totalDailyIncentives += store.dailyIncentives[emp.id]?.[isoDate] || 0;
   }
 
+  let totalDailyVideos = 0;
+  for (const ed of visibleEditors) {
+    totalDailyVideos += store.dailyVideos?.[ed.id]?.[isoDate] || 0;
+  }
+
   const totalSalaryPaidToday = store.salaryPayouts
     .filter((p) => p.date === isoDate)
     .reduce((s, p) => s + p.amount, 0);
 
   let presentCount = 0;
-  let halfDayCount = 0;
   let absentCount = 0;
   for (const { entry } of visibleAttendance) {
     const rec = store.dailyAttendance[String(entry.staffId)]?.[isoDate];
-    if (rec?.status === 'Present') presentCount += 1;
-    else if (rec?.status === 'Half Day') halfDayCount += 1;
-    else if (rec?.status === 'Absent') absentCount += 1;
+    if (rec && (rec.checkInPhoto || rec.checkOutPhoto) && rec.status === 'Present') {
+      presentCount += 1;
+    } else {
+      absentCount += 1;
+    }
   }
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
 
   // Header Banner
-  doc.setFillColor(15, 23, 42); // Slate 900
+  doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, pageWidth, 28, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -67,9 +74,13 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
   doc.text(`WORLDBUILDING PAYMENTS - DAILY REPORT (${dayInfo.readableDate})`, 14, 12);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225);
-  doc.text('EMPLOYEE DAILY EARNINGS, INCENTIVES, LIVE CAMERA ATTENDANCE & HR RECORDS', 14, 18.5);
+  doc.text(
+    'EMPLOYEE DAILY EARNINGS, INCENTIVES, EDITORS VIDEO LOG, LIVE CAMERA ATTENDANCE & HR RECORDS',
+    14,
+    18.5
+  );
   doc.text(
     `Date: ${dayInfo.fullWeekday}, ${dayInfo.readableDate} (${isoDate})   |   Generated: ${formatDateTimeIST(new Date().toISOString())}`,
     14,
@@ -93,7 +104,7 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
   doc.text(`Total Daily Incentives: ${formatPdfMoney(totalDailyIncentives)}`, 86, 46);
   doc.text(`Salary Paid Out Today: ${formatPdfMoney(totalSalaryPaidToday)}`, 86, 52);
   doc.text(
-    `Attendance: Present (${presentCount}) | Half Day (${halfDayCount}) | Absent (${absentCount})`,
+    `Camera Attendance: Present (${presentCount}) | Absent (${absentCount})   |   Videos Edited Today: ${totalDailyVideos}`,
     18,
     57.5
   );
@@ -168,19 +179,20 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
   });
 
   // Section B — Daily Staff Attendance & Camera Verification Table
-  const lastTableY =
+  const afterA =
     (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 120;
-  const sectionBTitleY = lastTableY + 10;
+  const sectionBTitleY = afterA + 10;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('Section B - Daily Staff Attendance & Camera Verification', 14, sectionBTitleY);
+  doc.text('Section B - Daily Staff Attendance & Live Camera Verification', 14, sectionBTitleY);
 
   const sectionBRows = visibleAttendance.map(({ entry, staff }) => {
     const rec = store.dailyAttendance[String(entry.staffId)]?.[isoDate];
     const hasIn = Boolean(rec?.checkInPhoto);
     const hasOut = Boolean(rec?.checkOutPhoto);
+    const isPresent = Boolean((hasIn || hasOut) && rec?.status === 'Present');
     const cameraStatus =
       hasIn && hasOut
         ? 'Check-In & Check-Out Photos Verified'
@@ -188,14 +200,12 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
         ? 'Check-In Photo Verified'
         : hasOut
         ? 'Check-Out Photo Verified'
-        : rec?.status === 'Absent'
-        ? 'Manual Absent'
-        : 'Not Marked';
+        : 'Absent (No Camera Photo)';
 
     return [
       `ID #${entry.staffId}`,
       staff ? formatEmployeeDisplayName(staff.fullName, staff.nickname) : `Staff #${entry.staffId}`,
-      rec?.status || 'Unmarked',
+      isPresent ? 'Present' : 'Absent',
       rec?.checkInTime || '-',
       rec?.checkOutTime || '-',
       rec?.totalDuration || '-',
@@ -223,6 +233,53 @@ export function downloadDailyPdfReport(store: AppDataStore, isoDate: string): st
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [15, 23, 42] },
     headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+
+  // Section C — Editors Daily Videos Log
+  const afterB =
+    (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 175;
+  const sectionCTitleY = afterB + 10;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Section C - Editors Daily Videos Log', 14, sectionCTitleY);
+
+  const sectionCRows = visibleEditors.map((ed) => {
+    const vMap = store.dailyVideos?.[ed.id] || {};
+    const todayVideos = vMap[isoDate] || 0;
+    const monthVideos = Object.entries(vMap)
+      .filter(([dt]) => dt.startsWith(monthKey))
+      .reduce((s, [, v]) => s + v, 0);
+    const total2026Videos = Object.values(vMap).reduce((s, v) => s + v, 0);
+    return [
+      ed.staffId ? `ID #${ed.staffId}` : 'Unlinked',
+      formatEmployeeDisplayName(ed.fullName, ed.nickname),
+      String(todayVideos),
+      String(monthVideos),
+      String(total2026Videos),
+    ];
+  });
+
+  autoTable(doc, {
+    startY: sectionCTitleY + 3,
+    head: [
+      [
+        'Staff ID',
+        'Editor Name (Nickname)',
+        'Videos Today',
+        `${monthMeta.shortName} Videos`,
+        '2026 Total Videos',
+      ],
+    ],
+    body:
+      sectionCRows.length > 0
+        ? sectionCRows
+        : [['-', 'No editors in Videos Log for this month', '-', '-', '-']],
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [15, 23, 42] },
+    headStyles: { fillColor: [3, 105, 161], textColor: [255, 255, 255], fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [248, 250, 252] },
   });
 

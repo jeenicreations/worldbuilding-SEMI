@@ -194,6 +194,7 @@ function syncAllReadableTabs(ss, tables) {
     });
   }
   if (tables.incentives2026) replaceTabRows(ss, "Daily Incentives 2026", tables.incentives2026);
+  if (tables.editorsVideos2026) replaceTabRows(ss, "Editors Videos 2026", tables.editorsVideos2026);
   if (tables.attendance2026) replaceTabRows(ss, "Staff Attendance 2026", tables.attendance2026);
   if (tables.staffPersonalDetails) replaceTabRows(ss, "Staff Personal Details", tables.staffPersonalDetails);
   if (tables.masterSummary2026) replaceTabRows(ss, "Master Summary 2026", tables.masterSummary2026);
@@ -226,11 +227,15 @@ function setupAllTabs(ss) {
     },
     {
       name: "Staff Personal Details",
-      headers: ["Staff ID", "Full Name", "Nickname", "Display Name", "Phone Number", "Mobile Device", "Aadhaar Number", "Father Phone", "Village / City", "Full Address", "DOB", "Age", "Marital Status", "Degree Status", "Course", "Joining Date", "Role", "Blood Group", "UPI ID", "Label Color", "Status", "Updated At"]
+      headers: ["Staff ID", "Full Name", "Nickname", "Display Name", "Phone Number", "Mobile Device", "Aadhaar Number", "Aadhaar Front Photo", "Aadhaar Back Photo", "Father Phone", "Village / City", "Full Address", "DOB", "Age", "Marital Status", "Degree Status", "Course", "Joining Date", "Role", "Blood Group", "UPI ID", "Label Color", "Status", "Updated At"]
     },
     {
       name: "Daily Incentives 2026",
       headers: ["Staff ID", "Employee Name (Nickname)", "Phone Number", "Month", "ISO Date", "Readable Date", "Incentive Amount (₹)", "Month Total (₹)", "2026 Total (₹)", "Last Updated"]
+    },
+    {
+      name: "Editors Videos 2026",
+      headers: ["Staff ID", "Editor Name (Nickname)", "Phone Number", "Month", "ISO Date", "Readable Date", "Videos Done", "Month Total Videos", "2026 Total Videos", "Last Updated"]
     },
     {
       name: "Staff Attendance 2026",
@@ -238,7 +243,7 @@ function setupAllTabs(ss) {
     },
     {
       name: "Salary Payouts 2026",
-      headers: ["Staff ID", "Employee Name (Nickname)", "Phone Number", "ISO Date", "Readable Date", "Salary Taken (₹)", "Payment Note", "Remaining Balance (₹)", "Logged At"]
+      headers: ["Staff ID", "Employee Name (Nickname)", "Phone Number", "Salary For Month", "ISO Date", "Readable Date", "Salary Taken (₹)", "Payment Note", "Remaining Balance (₹)", "Logged At"]
     },
     {
       name: "Old Employees",
@@ -292,6 +297,8 @@ function upsertStaffProfile(ss, data, timestamp) {
     data.phoneNumber || "-",
     data.mobileDevice || "-",
     data.aadhaarNumber || "-",
+    data.aadhaarFrontPhoto ? "Uploaded ✓" : "Missing",
+    data.aadhaarBackPhoto ? "Uploaded ✓" : "Missing",
     data.fatherPhone || "-",
     data.village || "-",
     data.address || "-",

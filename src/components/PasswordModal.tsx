@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, ShieldAlert, X } from 'lucide-react';
 import { ADMIN_DELETE_PASSWORD } from '../store/useAppStore';
+import { playAlertTone, playSuccessChime } from '../utils/sound';
 
 interface PasswordModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
     if (isOpen) {
       setPassword('');
       setError('');
+      playAlertTone();
     }
   }, [isOpen]);
 
@@ -36,10 +38,12 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (password.trim() !== ADMIN_DELETE_PASSWORD) {
+      playAlertTone();
       setError('Incorrect Password. Data remains untouched.');
       return;
     }
     setError('');
+    playSuccessChime();
     onVerified();
     onClose();
   };

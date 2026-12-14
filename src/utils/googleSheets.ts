@@ -160,13 +160,45 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
         monthMeta ? monthMeta.sheetTabName : monthKey,
         isoDate,
         formatReadableDate(isoDate),
-        rec.status,
+        hasPhoto && rec.status === 'Present' ? 'Present' : 'Absent',
         rec.checkInTime || '-',
         rec.checkOutTime || '-',
         rec.totalDuration || '-',
-        hasPhoto ? 'Live Camera Verified' : 'Manual',
+        hasPhoto ? 'Live Camera Verified' : 'Auto Absent',
         nowIst,
       ]);
+    }
+  }
+
+  // 3b. Editors Videos 2026
+  const editorsVideos2026: Array<Array<string | number>> = [];
+  for (const ed of store.editorsRoster || []) {
+    const vMap = store.dailyVideos?.[ed.id] || {};
+    const linked = ed.staffId !== null ? staffMap.get(ed.staffId) : undefined;
+    const phone = ed.phone || linked?.phone || '-';
+    const yearVideosTotal = Object.values(vMap).reduce((s, v) => s + v, 0);
+
+    for (const [isoDate, cnt] of Object.entries(vMap).sort(([a], [b]) => a.localeCompare(b))) {
+      if (cnt > 0) {
+        const monthKey = isoDate.slice(0, 7);
+        const monthMeta = MONTHS_2026.find((m) => m.key === monthKey);
+        const monthVideosTotal = Object.entries(vMap)
+          .filter(([dt]) => dt.startsWith(monthKey))
+          .reduce((s, [, v]) => s + v, 0);
+
+        editorsVideos2026.push([
+          ed.staffId ? `ID #${ed.staffId}` : 'Unlinked',
+          formatEmployeeDisplayName(ed.fullName, ed.nickname),
+          phone,
+          monthMeta ? monthMeta.sheetTabName : monthKey,
+          isoDate,
+          formatReadableDate(isoDate),
+          cnt,
+          monthVideosTotal,
+          yearVideosTotal,
+          nowIst,
+        ]);
+      }
     }
   }
 
@@ -181,6 +213,8 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
       s.phone,
       `${s.mobileDeviceBrand} ${s.mobileDeviceModel}`.trim(),
       s.aadhaar || '-',
+      s.aadhaarFrontPhoto ? 'Uploaded ✓' : 'Missing',
+      s.aadhaarBackPhoto ? 'Uploaded ✓' : 'Missing',
       s.fatherPhone || '-',
       s.villageCity || '-',
       s.address || '-',
@@ -238,6 +272,7 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
       emp?.staffId ? `ID #${emp.staffId}` : 'Unlinked',
       emp ? formatEmployeeDisplayName(emp.fullName, emp.nickname) : p.employeeId,
       emp?.phone || linked?.phone || '-',
+      p.salaryForMonth || p.date.slice(0, 7),
       p.date,
       formatReadableDate(p.date),
       p.amount,
@@ -279,6 +314,9 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
     dailyEarningsUpdatedAt: store.dailyEarningsUpdatedAt || {},
     dailyIncentives: store.dailyIncentives,
     dailyIncentivesUpdatedAt: store.dailyIncentivesUpdatedAt || {},
+    editorsRoster: store.editorsRoster || [],
+    dailyVideos: store.dailyVideos || {},
+    dailyVideosUpdatedAt: store.dailyVideosUpdatedAt || {},
     attendanceRoster: store.attendanceRoster,
     dailyAttendance: store.dailyAttendance,
     salaryPayouts: store.salaryPayouts,
@@ -296,6 +334,7 @@ export function buildFullCloudSyncPayload(store: AppDataStore, actionName = 'SYN
     tables: {
       monthlySheets,
       incentives2026,
+      editorsVideos2026,
       attendance2026,
       staffPersonalDetails,
       masterSummary2026,

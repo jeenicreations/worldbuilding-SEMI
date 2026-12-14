@@ -8,7 +8,9 @@ import {
   DailyAttendanceModel,
   DailyEarningModel,
   DailyIncentiveModel,
+  DailyVideoModel,
   EarningsEmployeeModel,
+  EditorProfileModel,
   OldEmployeeModel,
   RecentlyDeletedModel,
   SalaryPayoutModel,
@@ -81,6 +83,8 @@ async function readFullStoreFromMongo() {
     earningsRoster,
     dailyEarningDocs,
     dailyIncentiveDocs,
+    editorsRoster,
+    dailyVideoDocs,
     attendanceRoster,
     dailyAttendanceDocs,
     salaryPayouts,
@@ -92,6 +96,8 @@ async function readFullStoreFromMongo() {
     EarningsEmployeeModel.find({}, { _id: 0 }).lean(),
     DailyEarningModel.find({}, { _id: 0 }).lean(),
     DailyIncentiveModel.find({}, { _id: 0 }).lean(),
+    EditorProfileModel.find({}, { _id: 0 }).lean(),
+    DailyVideoModel.find({}, { _id: 0 }).lean(),
     AttendanceRosterModel.find({}, { _id: 0 }).sort({ staffId: 1 }).lean(),
     DailyAttendanceModel.find({}, { _id: 0 }).lean(),
     SalaryPayoutModel.find({}, { _id: 0 }).sort({ date: -1, timestamp: -1 }).lean(),
@@ -112,6 +118,12 @@ async function readFullStoreFromMongo() {
     dailyIncentives[doc.employeeId][doc.isoDate] = doc.amount;
   }
 
+  const dailyVideos = {};
+  for (const doc of dailyVideoDocs) {
+    if (!dailyVideos[doc.editorId]) dailyVideos[doc.editorId] = {};
+    dailyVideos[doc.editorId][doc.isoDate] = doc.count;
+  }
+
   const dailyAttendance = {};
   for (const doc of dailyAttendanceDocs) {
     if (!dailyAttendance[doc.staffId]) dailyAttendance[doc.staffId] = {};
@@ -130,11 +142,13 @@ async function readFullStoreFromMongo() {
   const maxStaffId = staffProfiles.reduce((m, s) => (s.id > m ? s.id : m), 0);
 
   return {
-    version: 1,
+    version: 2,
     staffProfiles,
     earningsRoster,
     dailyEarnings,
     dailyIncentives,
+    editorsRoster,
+    dailyVideos,
     attendanceRoster,
     dailyAttendance,
     salaryPayouts,
@@ -227,16 +241,29 @@ app.put('/api/store', requireDB, async (req, res) => {
       }
     }
 
+    const dailyVideoDocs = [];
+    for (const [editorId, dateMap] of Object.entries(body.dailyVideos || {})) {
+      for (const [isoDate, count] of Object.entries(dateMap || {})) {
+        if (Number(count) > 0) {
+          dailyVideoDocs.push({ editorId, isoDate, count: Number(count) });
+        }
+      }
+    }
+
     const dailyAttendanceDocs = [];
     for (const [staffId, dateMap] of Object.entries(body.dailyAttendance || {})) {
       for (const [isoDate, rec] of Object.entries(dateMap || {})) {
         if (typeof rec === 'string') {
-          dailyAttendanceDocs.push({ staffId: String(staffId), isoDate, status: rec });
+          dailyAttendanceDocs.push({
+            staffId: String(staffId),
+            isoDate,
+            status: rec === 'Absent' ? 'Absent' : 'Present',
+          });
         } else if (rec && typeof rec === 'object' && rec.status) {
           dailyAttendanceDocs.push({
             staffId: String(staffId),
             isoDate,
-            status: rec.status,
+            status: rec.status === 'Absent' ? 'Absent' : 'Present',
             ...(rec.checkInTime ? { checkInTime: rec.checkInTime } : {}),
             ...(rec.checkInPhoto ? { checkInPhoto: rec.checkInPhoto } : {}),
             ...(rec.checkInTimestamp ? { checkInTimestamp: rec.checkInTimestamp } : {}),
@@ -254,6 +281,8 @@ app.put('/api/store', requireDB, async (req, res) => {
       syncKeyedCollection(EarningsEmployeeModel, body.earningsRoster || [], 'id'),
       syncCompoundCollection(DailyEarningModel, dailyEarningDocs, 'employeeId', 'isoDate'),
       syncCompoundCollection(DailyIncentiveModel, dailyIncentiveDocs, 'employeeId', 'isoDate'),
+      syncKeyedCollection(EditorProfileModel, body.editorsRoster || [], 'id'),
+      syncCompoundCollection(DailyVideoModel, dailyVideoDocs, 'editorId', 'isoDate'),
       syncKeyedCollection(AttendanceRosterModel, body.attendanceRoster || [], 'staffId'),
       syncCompoundCollection(DailyAttendanceModel, dailyAttendanceDocs, 'staffId', 'isoDate'),
       syncKeyedCollection(SalaryPayoutModel, body.salaryPayouts || [], 'id'),

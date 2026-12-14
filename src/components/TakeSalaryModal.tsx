@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Wallet, X } from 'lucide-react';
-import { EarningsEmployee, StaffProfile } from '../types';
-import { getTodayIST2026 } from '../utils/calendar2026';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Wallet, X } from 'lucide-react';
+import { EarningsEmployee, SalaryPayout, StaffProfile } from '../types';
+import { MONTHS_2026, getTodayIST2026 } from '../utils/calendar2026';
 import { formatEmployeeDisplayName, formatINR } from '../utils/format';
+import { playSuccessChime } from '../utils/sound';
 
 interface TakeSalaryModalProps {
   isOpen: boolean;
   initialEmployee?: EarningsEmployee | null;
   earningsRoster: EarningsEmployee[];
   staffById: Map<number, StaffProfile>;
+  salaryPayouts: SalaryPayout[];
   getBalanceForEmployee: (employeeId: string) => {
     earnings: number;
     incentives: number;
@@ -18,13 +20,20 @@ interface TakeSalaryModalProps {
   };
   defaultDate?: string;
   onClose: () => void;
-  onSubmit: (input: { employeeId: string; date: string; amount: number; note: string }) => void;
+  onSubmit: (input: {
+    employeeId: string;
+    date: string;
+    salaryForMonth: string;
+    amount: number;
+    note: string;
+  }) => void;
 }
 
 export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
   isOpen,
   initialEmployee,
   earningsRoster,
+  salaryPayouts,
   getBalanceForEmployee,
   defaultDate,
   onClose,
@@ -32,22 +41,56 @@ export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
 }) => {
   const [employeeId, setEmployeeId] = useState('');
   const [date, setDate] = useState(defaultDate || getTodayIST2026());
+  const [salaryForMonth, setSalaryForMonth] = useState((defaultDate || getTodayIST2026()).slice(0, 7));
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
+  // Compute paid amounts per 2026 month for the chosen employee
+  const paidByMonth = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!employeeId) return map;
+    for (const p of salaryPayouts) {
+      if (p.employeeId !== employeeId) continue;
+      const mKey = p.salaryForMonth || p.date.slice(0, 7);
+      map.set(mKey, (map.get(mKey) || 0) + p.amount);
+    }
+    return map;
+  }, [employeeId, salaryPayouts]);
+
+  // Determine automatic Next Salary Month suggestion when current active month is already paid
+  const suggestedNextMonth = useMemo(() => {
+    const activeMonthKey = (defaultDate || getTodayIST2026()).slice(0, 7);
+    if (!paidByMonth.has(activeMonthKey)) return activeMonthKey;
+    const idx = MONTHS_2026.findIndex((m) => m.key === activeMonthKey);
+    for (let i = idx + 1; i < MONTHS_2026.length; i++) {
+      if (!paidByMonth.has(MONTHS_2026[i].key)) return MONTHS_2026[i].key;
+    }
+    return activeMonthKey;
+  }, [defaultDate, paidByMonth]);
+
   useEffect(() => {
     if (!isOpen) return;
-    setEmployeeId(initialEmployee?.id || earningsRoster[0]?.id || '');
-    setDate(defaultDate || getTodayIST2026());
+    const nextEmpId = initialEmployee?.id || earningsRoster[0]?.id || '';
+    const baseDate = defaultDate || getTodayIST2026();
+    setEmployeeId(nextEmpId);
+    setDate(baseDate);
     setAmount('');
     setNote('');
     setError('');
   }, [isOpen, initialEmployee, earningsRoster, defaultDate]);
 
+  // Auto-advance salaryForMonth whenever employee changes or modal opens
+  useEffect(() => {
+    if (!isOpen || !employeeId) return;
+    setSalaryForMonth(suggestedNextMonth);
+  }, [isOpen, employeeId, suggestedNextMonth]);
+
   if (!isOpen) return null;
 
   const currentBal = employeeId ? getBalanceForEmployee(employeeId) : null;
+  const activeMonthKey = (defaultDate || getTodayIST2026()).slice(0, 7);
+  const currentMonthAlreadyPaid = paidByMonth.has(activeMonthKey);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,13 +108,14 @@ export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
       setError('Please choose a valid 2026 date.');
       return;
     }
-    onSubmit({ employeeId, date, amount: amt, note });
+    playSuccessChime();
+    onSubmit({ employeeId, date, salaryForMonth, amount: amt, note });
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
         <div className="px-5 py-4 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center">
@@ -135,6 +179,54 @@ export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
             </div>
           )}
 
+          {/* Salary For Month Selector + Automatic Next-Month Cycle Pills */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-800">Salary For Month *</label>
+              {currentMonthAlreadyPaid && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 className="h-3 w-3" />
+                  {MONTHS_2026.find((m) => m.key === activeMonthKey)?.shortName} Paid — Next Cycle Ready
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+              {MONTHS_2026.map((m) => {
+                const isSelected = salaryForMonth === m.key;
+                const paidAmt = paidByMonth.get(m.key) || 0;
+                const isSuggested = currentMonthAlreadyPaid && m.key === suggestedNextMonth;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setSalaryForMonth(m.key)}
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border text-center transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                        : isSuggested
+                        ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-300'
+                        : paidAmt > 0
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div>{m.shortName}</div>
+                    {paidAmt > 0 && (
+                      <div
+                        className={`text-[9px] tabular-nums ${
+                          isSelected ? 'text-rose-100' : 'text-emerald-700'
+                        }`}
+                      >
+                        Paid
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -157,6 +249,7 @@ export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 min={1}
                 step={1}
                 required
@@ -191,6 +284,7 @@ export const TakeSalaryModal: React.FC<TakeSalaryModalProps> = ({
             </button>
             <button
               type="submit"
+              data-sound="custom"
               className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
             >
               Record Payout
